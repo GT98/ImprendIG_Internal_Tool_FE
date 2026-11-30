@@ -49,6 +49,8 @@ export interface SaleDto {
 export interface CreateNeutralSaleDto {
   amount: number;
   clientId: number;
+  /** Piano del servizio venduto: collega l'entrata al servizio (payout partner, report) */
+  pricePlanId?: number;
   notes?: string;
   customerEmail?: string;
   customerName?: string;

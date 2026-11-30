@@ -111,6 +111,40 @@ function todayIso(): string {
             </fieldset>
 
             <fieldset class="section">
+              <legend class="section-title">Servizio (facoltativo)</legend>
+              <div class="field">
+                <label for="ns-service">Servizio</label>
+                <select
+                  id="ns-service"
+                  [value]="selectedServiceId() ?? ''"
+                  [disabled]="!clientId()"
+                  (change)="onServiceChange($event)"
+                >
+                  <option value="">— nessuno —</option>
+                  @for (svc of services(); track svc.id) {
+                    <option [value]="svc.id">{{ svc.name }}</option>
+                  }
+                </select>
+              </div>
+              @if (selectedServiceId()) {
+                <div class="field">
+                  <label for="ns-plan">Piano</label>
+                  <select id="ns-plan" formControlName="pricePlanId">
+                    <option [value]="null">— nessun piano —</option>
+                    @for (p of availablePlans(); track p.id) {
+                      <option [value]="p.id">{{ p.variantName }} · {{ p.name }}</option>
+                    }
+                  </select>
+                </div>
+              }
+              <p class="hint">
+                Serve a far entrare l'entrata nel payout del partner (UGC e bundle) e nei report del servizio.
+                Senza piano resta un'entrata generica e non compare nel payout. Con un piano non parte il modulo di iscrizione.
+                Per i bundle la quota del partner si calcola dalla dimensione del bundle.
+              </p>
+            </fieldset>
+
+            <fieldset class="section">
               <legend class="section-title">Cliente (opzionale)</legend>
               <div class="field-row">
                 <div class="field">
@@ -282,6 +316,7 @@ function todayIso(): string {
       justify-content: flex-end;
       gap: 10px;
     }
+    .hint { margin: 4px 0 0; font-size: 12px; color: var(--ink-3, #6b7280); line-height: 1.4; }
     .btn-ghost {
       background: none;
       border: 1px solid var(--border, #e5e7eb);
@@ -321,6 +356,7 @@ export class CreateNeutralSaleModalComponent {
     amount: [null as number | null, [Validators.required, Validators.min(0.01)]],
     paymentDate: [todayIso()],
     paymentMethod: ['bonifico' as 'stripe' | 'stripe_ita' | 'bonifico'],
+    pricePlanId: [null as number | null],
     customerEmail: ['', Validators.email],
     customerName: [''],
     customerSurname: [''],
@@ -328,9 +364,31 @@ export class CreateNeutralSaleModalComponent {
   });
 
   readonly submitting = signal(false);
+  readonly selectedServiceId = signal<number | null>(null);
 
   private readonly clientsResource = rxResource({ stream: () => this.catalogApi.getClients() });
   readonly clients = computed(() => this.clientsResource.value() ?? []);
+
+  private readonly catalogResource = rxResource({ stream: () => this.catalogApi.getCatalog() });
+
+  readonly clientId = toSignal(this.form.controls.clientId.valueChanges, {
+    initialValue: this.form.controls.clientId.value,
+  });
+
+  /** Servizi attivi dell'azienda scelta: il piano deve appartenere alla stessa azienda */
+  readonly services = computed(() => {
+    const id = this.clientId();
+    if (!id) return [];
+    return (this.catalogResource.value() ?? []).filter(
+      (s) => s.isActive && s.client != null && Number(s.client.id) === Number(id),
+    );
+  });
+
+  readonly availablePlans = computed(() => {
+    const id = this.selectedServiceId();
+    const svc = id ? this.services().find((s) => Number(s.id) === id) : undefined;
+    return svc ? svc.variants.flatMap((v) => v.pricePlans.map((p) => ({ ...p, variantName: v.name }))) : [];
+  });
 
   readonly paymentMethod = toSignal(
     this.form.controls.paymentMethod.valueChanges,
@@ -357,6 +415,20 @@ export class CreateNeutralSaleModalComponent {
     return ctrl.invalid && (ctrl.dirty || ctrl.touched);
   });
 
+  constructor() {
+    // cambiando azienda il servizio scelto non vale più
+    this.form.controls.clientId.valueChanges.subscribe(() => {
+      this.selectedServiceId.set(null);
+      this.form.controls.pricePlanId.setValue(null);
+    });
+  }
+
+  onServiceChange(e: Event): void {
+    const v = (e.target as HTMLSelectElement).value;
+    this.selectedServiceId.set(v ? Number(v) : null);
+    this.form.controls.pricePlanId.setValue(null);
+  }
+
   close(): void {
     this.resetForm();
     this.closed.emit();
@@ -378,6 +450,7 @@ export class CreateNeutralSaleModalComponent {
       amount: Number(v.amount!),
       paymentDate: v.paymentDate || undefined,
       paymentMethod: v.paymentMethod,
+      pricePlanId: v.pricePlanId ? Number(v.pricePlanId) : undefined,
       customerEmail: v.customerEmail || undefined,
       customerName: v.customerName || undefined,
       customerSurname: v.customerSurname || undefined,
@@ -397,11 +470,13 @@ export class CreateNeutralSaleModalComponent {
   }
 
   private resetForm(): void {
+    this.selectedServiceId.set(null);
     this.form.reset({
       clientId: null,
       amount: null,
       paymentDate: todayIso(),
       paymentMethod: 'bonifico' as 'stripe' | 'stripe_ita' | 'bonifico',
+      pricePlanId: null,
       customerEmail: '',
       customerName: '',
       customerSurname: '',
