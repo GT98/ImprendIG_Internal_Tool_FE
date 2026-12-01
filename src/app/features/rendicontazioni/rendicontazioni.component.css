@@ -841,3 +841,20 @@
   margin: -6px 0 14px; padding: 8px 12px; border-radius: 8px; font-size: 12.5px;
   background: #fdf3e2; border: 1px solid #f3d39b; color: #7a4a00;
 }
+
+/* ── Conferma del timesheet (vista dipendente) ── */
+.confirm-card { display: flex; flex-direction: column; gap: 10px; padding: 16px 18px; margin-bottom: 16px; border-radius: 14px; background: #fff7e6; border: 1px solid #f5d38a; color: var(--ink); }
+.confirm-card.overdue { background: #fdecea; border-color: #f2b8b2; }
+.confirm-card.done { background: #ecfdf3; border-color: #abefc6; }
+.confirm-card strong { font-size: 15px; }
+.confirm-due { font-weight: 600; }
+.confirm-choice { display: flex; gap: 8px; flex-wrap: wrap; }
+.choice { padding: 8px 16px; border: 1.5px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; }
+.choice.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--surface)); color: var(--accent); }
+.confirm-text { width: 100%; box-sizing: border-box; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--ink); font: inherit; resize: vertical; }
+.confirm-hint { font-size: 12.5px; color: var(--ink-3); }
+.confirm-actions { display: flex; justify-content: flex-end; }
+.confirm-note { font-style: italic; }
+.confirm-warn { color: #a3261b; font-weight: 600; }
+.ts-pill.missing { background: #fdecea; color: #a3261b; }
+.ts-issue { margin-top: 6px; padding: 8px 10px; border-radius: 8px; background: #fdecea; color: #a3261b; font-size: 13px; }

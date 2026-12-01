@@ -87,6 +87,13 @@
       }
     </header>
 
+    @if (tsBanner(); as b) {
+      <a class="ts-banner" [class.overdue]="b.due.overdue" routerLink="/rendicontazioni" role="status">
+        <app-icon name="alertTriangle" [size]="18" />
+        <span class="ts-banner-text"><strong>{{ b.title }}</strong> {{ b.detail }}</span>
+        <span class="ts-banner-cta">Vai al timesheet</span>
+      </a>
+    }
     <main class="content" id="main-content">
       <router-outlet />
     </main>

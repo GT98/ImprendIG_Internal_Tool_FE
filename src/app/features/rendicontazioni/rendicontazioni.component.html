@@ -88,7 +88,7 @@
                             {{ item.balance > 0 ? '+' : '' }}€ {{ formatAmount(item.balance) }}
                           </span>
                         } @else {
-                          <span class="muted">—</span>
+                          <span class="ts-pill missing">Non inviato</span>
                         }
                       </td> -->
                       <td class="text-right"><strong class="net-value">€ {{ formatAmount(item.netPayable) }}</strong></td>
@@ -137,7 +137,11 @@
                       <div class="ts-card-meta">
                         {{ ts.items.length }} voci · € {{ formatAmount(adminTsTotal(ts)) }}
                         @if (ts.submittedAt) { · inviato {{ ts.submittedAt.toString().slice(0, 10) }} }
+                        @if (ts.confirmedTotal != null) { · confermato € {{ formatAmount(ts.confirmedTotal) }} }
                       </div>
+                      @if (ts.hasIssues) {
+                        <div class="ts-issue"><strong>Segnalazione:</strong> {{ ts.issuesNote }}</div>
+                      }
                     </div>
                   </div>
                   <div class="ts-card-right">
@@ -668,19 +672,63 @@
               }
             </div>
             <div class="ts-status-actions">
-              @if (ts.status === 'draft' || ts.status === 'revision') {
-                <button class="btn-primary" (click)="submitTimesheet()" [disabled]="submitting()">
-                  @if (submitting()) { <span class="spinner-sm"></span> } Invia per revisione
-                </button>
-              }
               @if (ts.status === 'ready') {
-                <button class="btn-outline" (click)="recallTimesheet()">Riporta in bozza</button>
+                <button class="btn-outline" (click)="recallTimesheet()">Riapri per modificare</button>
               }
               <button class="btn-outline" (click)="openMyPrint()">
                 <app-icon name="external" [size]="14" /> PDF
               </button>
             </div>
           </div>
+        }
+
+        @if (myTimesheet(); as ts) {
+          @if (ts.status === 'ready' || ts.status === 'approved') {
+            <div class="confirm-card done">
+              <strong>
+                @if (ts.hasIssues) { Hai segnalato un errore } @else { Hai confermato che è tutto corretto }
+              </strong>
+              <span>
+                @if (ts.submittedAt) { Inviato il {{ ts.submittedAt.toString().slice(0, 10) }}. }
+                @if (ts.confirmedTotal != null) { Totale lordo visto: € {{ formatAmount(ts.confirmedTotal) }}. }
+              </span>
+              @if (ts.hasIssues && ts.issuesNote) { <span class="confirm-note">"{{ ts.issuesNote }}"</span> }
+              @if (changedAfterConfirm()) {
+                <span class="confirm-warn">
+                  Dopo la tua conferma gli importi sono cambiati (ora € {{ formatAmount(myReport()?.grossTotal ?? 0) }}).
+                  Riapri il timesheet, ricontrolla e invia di nuovo.
+                </span>
+              }
+            </div>
+          } @else if (canSubmitMonth()) {
+            <div class="confirm-card" [class.overdue]="dueForMonth()?.overdue">
+              <strong>Conferma il timesheet di {{ monthLabel() }}</strong>
+              @if (dueForMonth(); as d) { <span class="confirm-due">{{ d.detail }}</span> }
+              <span>
+                Controlla qui sotto le provvigioni e le voci. Se è tutto giusto confermalo, altrimenti segnala cosa non torna
+                (cliente, rata, importo): lo vedrà l'amministrazione.
+              </span>
+              <div class="confirm-choice" role="radiogroup" aria-label="Esito del controllo">
+                <button type="button" role="radio" [attr.aria-checked]="confirmMode() === 'ok'" class="choice" [class.on]="confirmMode() === 'ok'" (click)="confirmMode.set('ok')">
+                  Tutto corretto
+                </button>
+                <button type="button" role="radio" [attr.aria-checked]="confirmMode() === 'issue'" class="choice" [class.on]="confirmMode() === 'issue'" (click)="confirmMode.set('issue')">
+                  C'è un errore
+                </button>
+              </div>
+              @if (confirmMode() === 'issue') {
+                <textarea class="confirm-text" rows="3" maxlength="2000" [value]="issueText()" (input)="issueText.set($any($event.target).value)"
+                  placeholder="Cosa non torna? Es. manca la rata di Mario Rossi, importo sbagliato su…" aria-label="Cosa non torna"></textarea>
+                @if (issueText().trim().length < MIN_ISSUE_CHARS) { <span class="confirm-hint">Descrivi l'errore (almeno {{ MIN_ISSUE_CHARS }} caratteri).</span> }
+              }
+              <div class="confirm-actions">
+                <button class="btn-primary" (click)="submitTimesheet()" [disabled]="!canSend() || submitting()">
+                  @if (submitting()) { <span class="spinner-sm"></span> }
+                  @if (confirmMode() === 'ok') { Confermo e invio } @else { Invio la segnalazione }
+                </button>
+              </div>
+            </div>
+          }
         }
 
         @if (myReport(); as r) {

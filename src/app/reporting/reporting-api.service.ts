@@ -2,6 +2,7 @@ import { inject, Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import type { Observable } from 'rxjs';
 import { environment } from '../../environments/environment';
+import type { TimesheetDto } from '../timesheet/timesheet-api.service';
 
 const API_URL = environment.apiUrl;
 
@@ -142,6 +143,11 @@ export class ReportingApiService {
       `${API_URL}/reporting/balance/${type}/${id}`,
       dto,
     );
+  }
+
+  /** Conferma (o segnala un errore) e invia il proprio timesheet; gli importi li calcola il server */
+  submitMyTimesheet(month: string, issuesNote?: string): Observable<TimesheetDto> {
+    return this.http.post<TimesheetDto>(`${API_URL}/reporting/my-report/submit`, { issuesNote }, { params: { month } });
   }
 
   getMyReport(month: string): Observable<MonthlyReportDto> {

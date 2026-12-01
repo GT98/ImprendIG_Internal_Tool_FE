@@ -15,8 +15,10 @@ import { ThemeService } from '../../theme.service';
 import { IconComponent } from '../../shared/icon.component';
 import { AvatarComponent } from '../../shared/avatar.component';
 import { ToastContainerComponent } from '../../shared/toast.component';
+import { TimesheetReminderService } from '../../timesheet/timesheet-reminder.service';
+import { bannerText } from '../../timesheet/timesheet-due';
 
-interface NavItem  { path: string; label: string; icon: string; adminOnly?: boolean; clientOnly?: boolean; setterOnly?: boolean; hideFromClient?: boolean; exactMatch?: boolean; clientIds?: number[] }
+interface NavItem  { path: string; label: string; icon: string; adminOnly?: boolean; clientOnly?: boolean; setterOnly?: boolean; hideFromClient?: boolean; exactMatch?: boolean; clientIds?: number[]; employeeOnly?: boolean }
 interface NavGroup { id: string; label: string; items: NavItem[]; adminOnly?: boolean; clientOnly?: boolean; hideFromClient?: boolean }
 
 const NAV_GROUPS: NavGroup[] = [
@@ -46,6 +48,8 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { path: 'provvigioni', label: 'Provvigioni', icon: 'chart' },
       { path: 'rendicontazioni', label: 'Rendicontazioni', icon: 'receipt', adminOnly: true },
+      // i dipendenti vedono la stessa pagina come "Il mio timesheet": provvigioni del mese, conferma e invio
+      { path: 'rendicontazioni', label: 'Il mio timesheet', icon: 'receipt', employeeOnly: true },
     ],
   },
   {
@@ -87,6 +91,12 @@ export class ShellComponent {
   readonly state = inject(SalesStateService);
   readonly auth = inject(AuthService);
   readonly theme = inject(ThemeService);
+  readonly reminder = inject(TimesheetReminderService);
+  /** Banner del timesheet da inviare: sempre visibile finché non viene inviato */
+  readonly tsBanner = computed(() => {
+    const due = this.reminder.due();
+    return due ? { due, ...bannerText(due) } : null;
+  });
   private readonly router = inject(Router);
 
   readonly dropdownOpen = signal(false);
@@ -102,6 +112,7 @@ export class ShellComponent {
     const isAdmin = role === 'admin';
     const isClient = role === 'client';
     const isSetter = isAdmin || user?.setterId != null;
+    const isEmployee = !isAdmin && !isClient && user?.sellerId != null;
     return NAV_GROUPS
       .map(g => ({
         ...g,
@@ -109,6 +120,7 @@ export class ShellComponent {
           (!i.adminOnly || isAdmin) &&
           (!i.clientOnly || isClient) &&
           (!i.setterOnly || isSetter) &&
+          (!i.employeeOnly || isEmployee) &&
           (!i.clientIds || (user?.clientId != null && i.clientIds.includes(Number(user.clientId)))),
         ),
       }))
@@ -163,6 +175,8 @@ export class ShellComponent {
   closeDropdown(): void { this.dropdownOpen.set(false); }
 
   constructor() {
+    // a ogni cambio pagina si riverifica (al massimo una volta al minuto)
+    this.router.events.pipe(filter(e => e instanceof NavigationEnd)).subscribe(() => this.reminder.refresh());
     effect(() => {
       document.documentElement.style.setProperty('--accent', this.state.accent());
     });

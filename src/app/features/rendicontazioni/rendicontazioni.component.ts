@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { catchError, combineLatest, EMPTY, filter, forkJoin, switchMap } from 'rxjs';
@@ -17,6 +17,8 @@ import {
   PartnerPayoutDto,
 } from '../../reporting/reporting-api.service';
 import { TimesheetApiService, TimesheetDto, TimesheetStatus, AdminTimesheetSummary } from '../../timesheet/timesheet-api.service';
+import { TimesheetReminderService } from '../../timesheet/timesheet-reminder.service';
+import { bannerText, dayName } from '../../timesheet/timesheet-due';
 import { CommesseApiService, CommessaDto } from '../../commesse/commesse-api.service';
 // TODO: reintrodurre saldo/credito/debito una volta definiti i dettagli funzionali
 // import { BalanceModalComponent } from './balance-modal.component';
@@ -48,6 +50,7 @@ function shiftMonth(iso: string, delta: number): string {
 export class RendicontazioniComponent {
   private readonly api = inject(ReportingApiService);
   private readonly timesheetApi = inject(TimesheetApiService);
+  private readonly reminder = inject(TimesheetReminderService);
   private readonly commesseApi = inject(CommesseApiService);
   private readonly toast = inject(ToastService);
   readonly auth = inject(AuthService);
@@ -57,8 +60,10 @@ export class RendicontazioniComponent {
   // ── Mese ──────────────────────────────────────────────────────
   readonly month = signal(currentMonthIso());
   readonly monthLabel = computed(() => formatMonth(this.month()));
-  prevMonth() { this.month.update(m => shiftMonth(m, -1)); }
-  nextMonth() { this.month.update(m => shiftMonth(m, +1)); }
+  prevMonth() { this.monthChosen = true; this.month.update(m => shiftMonth(m, -1)); }
+  nextMonth() { this.monthChosen = true; this.month.update(m => shiftMonth(m, +1)); }
+  /** true se l'utente ha scelto un mese: da lì in poi non lo cambiamo noi */
+  private monthChosen = false;
 
   // ── Admin: Tab ─────────────────────────────────────────────────
   readonly activeTab = signal<'riepilogo' | 'timesheets' | 'payout'>('riepilogo');
@@ -100,6 +105,36 @@ export class RendicontazioniComponent {
   readonly myTsLoading     = signal(false);
   readonly myTsError       = signal(false);
   readonly submitting      = signal(false);
+  /** Conferma: "ok" = tutto corretto, "issue" = c'è un errore da segnalare */
+  readonly confirmMode     = signal<'ok' | 'issue'>('ok');
+  readonly issueText       = signal('');
+  readonly MIN_ISSUE_CHARS = 10;
+
+  /** Si invia solo il mese in corso o quello appena chiuso */
+  readonly canSubmitMonth = computed(() => {
+    const now = new Date();
+    const cur = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+    const prevIso = `${prev.getFullYear()}-${String(prev.getMonth() + 1).padStart(2, '0')}`;
+    return this.month() === cur || this.month() === prevIso;
+  });
+
+  /** Scadenza, se il mese guardato è quello da inviare */
+  readonly dueForMonth = computed(() => {
+    const d = this.reminder.due();
+    return d && d.month === this.month() ? { ...d, ...bannerText(d), by: dayName(d.deadline) } : null;
+  });
+
+  /** Dopo la conferma gli importi sono cambiati (es. una rata registrata dopo) */
+  readonly changedAfterConfirm = computed(() => {
+    const ts = this.myTimesheet();
+    const r = this.myReport();
+    return !!ts && !!r && ts.status === 'ready' && ts.confirmedTotal != null
+      && Math.abs(Number(ts.confirmedTotal) - r.grossTotal) > 0.005;
+  });
+
+  readonly canSend = computed(() =>
+    this.confirmMode() === 'ok' || this.issueText().trim().length >= this.MIN_ISSUE_CHARS);
 
   readonly catalog     = signal<CommessaDto[]>([]);
   readonly showCatalog = signal(false);
@@ -110,6 +145,14 @@ export class RendicontazioniComponent {
   baseAmountInput = '';
 
   constructor() {
+    // Il dipendente arriva dal banner: si apre sul mese da inviare (anche se è quello scorso), una volta sola
+    effect(() => {
+      const due = this.reminder.due();
+      if (due && !this.monthChosen && !this.isAdmin()) {
+        this.monthChosen = true;
+        untracked(() => this.month.set(due.month));
+      }
+    });
     if (this.isAdmin()) {
       this.initAdminStreams();
     } else {
@@ -299,22 +342,36 @@ export class RendicontazioniComponent {
     revision: 'Richiesta revisione',
   };
 
+  /** Conferma e invia (o invia con una segnalazione): gli importi li fissa il server */
   submitTimesheet() {
-    const ts = this.myTimesheet();
-    if (!ts) return;
+    if (!this.canSend() || this.submitting()) return;
+    const note = this.confirmMode() === 'issue' ? this.issueText().trim() : undefined;
     this.submitting.set(true);
-    this.timesheetApi.updateStatus(Number(ts.id), 'ready').subscribe({
-      next: updated => { this.submitting.set(false); this.myTimesheet.set(updated); this.toast.success('Timesheet inviato per revisione'); },
-      error: () => { this.submitting.set(false); this.toast.error('Errore durante l\'invio'); },
+    this.api.submitMyTimesheet(this.month(), note).subscribe({
+      next: updated => {
+        this.submitting.set(false);
+        this.myTimesheet.set(updated);
+        this.issueText.set('');
+        this.confirmMode.set('ok');
+        this.reminder.refresh(true);
+        this.toast.success(note ? 'Segnalazione inviata: ti ricontatteremo' : 'Timesheet confermato e inviato');
+      },
+      error: err => {
+        this.submitting.set(false);
+        this.toast.error((err as { error?: { message?: string } })?.error?.message ?? "Errore durante l'invio");
+      },
     });
   }
 
+  /** Riapre il timesheet inviato per correggerlo (finché non è approvato) */
   recallTimesheet() {
-    const ts = this.myTimesheet();
-    if (!ts) return;
-    this.timesheetApi.updateStatus(Number(ts.id), 'draft').subscribe({
-      next: updated => { this.myTimesheet.set(updated); this.toast.success('Timesheet riportato in bozza'); },
-      error: () => this.toast.error('Errore'),
+    this.timesheetApi.reopen(this.month()).subscribe({
+      next: updated => {
+        this.myTimesheet.set(updated);
+        this.reminder.refresh(true);
+        this.toast.success('Timesheet riaperto: ricontrolla e invia di nuovo');
+      },
+      error: err => this.toast.error((err as { error?: { message?: string } })?.error?.message ?? 'Errore'),
     });
   }
 
