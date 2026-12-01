@@ -272,10 +272,13 @@
                       <span class="payout-row-value neg">− € {{ formatAmount(p.partnerExtrasShare) }}</span>
                     </div>
                   }
-                  <div class="payout-row deduct">
-                    <span class="payout-row-label">Anna 5% del netto UGC</span>
-                    <span class="payout-row-value neg">− € {{ formatAmount(p.annaFee) }}</span>
-                  </div>
+                  <!-- il 5% di Anna si toglie solo fino a novembre 2026: da dicembre non c'è più -->
+                  @if (p.month <= '2026-11') {
+                    <div class="payout-row deduct">
+                      <span class="payout-row-label">Anna 5% del netto UGC</span>
+                      <span class="payout-row-value neg">− € {{ formatAmount(p.annaFee) }}</span>
+                    </div>
+                  }
                   <div class="payout-divider"></div>
                   <div class="payout-row result">
                     <span class="payout-row-label">Quota Carlotta</span>
