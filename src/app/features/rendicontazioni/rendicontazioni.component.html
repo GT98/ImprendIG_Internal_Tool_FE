@@ -197,7 +197,7 @@
               <app-stat-card icon="wallet" label="Quota Imprendig" [value]="'€ ' + formatAmount(p.imprendigShare)" />
             </div>
 
-            <div class="payout-grid">
+            <div class="payout-grid" [class.four]="p.month > '2026-11'">
               <div class="card">
                 <div class="card-head">
                   <div>
@@ -346,6 +346,37 @@
                   </div>
                 </div>
               </div>
+
+              <!-- Da dicembre 2026 Anna non ha più il 5% sul netto: prende il 10% dell'utile di Imprendig -->
+              @if (p.month > '2026-11') {
+                <div class="card party-card anna">
+                  <div class="card-head">
+                    <div>
+                      <div class="card-title">Anna</div>
+                      <div class="card-sub">10% dell'utile di Imprendig</div>
+                    </div>
+                  </div>
+                  <div class="payout-breakdown">
+                    <div class="payout-row">
+                      <span class="payout-row-label">Utile di Imprendig (quota Imprendig)</span>
+                      <span class="payout-row-value">€ {{ formatAmount(p.imprendigShare) }}</span>
+                    </div>
+                    <div class="payout-row">
+                      <span class="payout-row-label">10% di quell'utile</span>
+                      <span class="payout-row-value">€ {{ formatAmount(p.annaShare) }}</span>
+                    </div>
+                    <div class="payout-divider"></div>
+                    <div class="payout-row result">
+                      <span class="payout-row-label">Quota Anna</span>
+                      <strong class="payout-row-value partner-amount">€ {{ formatAmount(p.annaShare) }}</strong>
+                    </div>
+                    <div class="payout-row">
+                      <span class="payout-row-label">Utile Imprendig dopo la quota di Anna</span>
+                      <span class="payout-row-value">€ {{ formatAmount(p.imprendigShare - p.annaShare) }}</span>
+                    </div>
+                  </div>
+                </div>
+              }
             </div>
           } @else {
             <div class="card">

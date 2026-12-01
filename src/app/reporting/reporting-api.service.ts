@@ -98,6 +98,8 @@ export interface PartnerPayoutDto {
   extraItems: PartnerPayoutExtraItem[];
   net: number;
   annaFee: number;
+  /** Dal 2026-12: 10% dell'utile di Imprendig; prima 0 */
+  annaShare: number;
   partnerUgcShare: number;
   partnerStripeShare: number;
   partnerCommissionShare: number;
