@@ -231,6 +231,9 @@ app-root { display: block; height: 100%; }
 /* Banner del timesheet da inviare: sempre visibile sopra il contenuto finché non viene inviato */
 .ts-banner { display: flex; align-items: center; gap: 12px; padding: 10px 18px; background: #fff7e6; color: #8a5300; border-bottom: 1px solid #f5d38a; text-decoration: none; font-size: 13.5px; flex-shrink: 0; }
 .ts-banner.overdue { background: #fdecea; color: #a3261b; border-bottom-color: #f2b8b2; }
+/* tema scuro: stesso significato, toni scuri con testo chiaro */
+[data-theme="dark"] .ts-banner { background: #3a2c0d; color: #fcd9a0; border-bottom-color: #6b4f14; }
+[data-theme="dark"] .ts-banner.overdue { background: #3d1613; color: #fecaca; border-bottom-color: #7f2a24; }
 .ts-banner-text { flex: 1; min-width: 0; line-height: 1.35; }
 .ts-banner-cta { font-weight: 700; white-space: nowrap; text-decoration: underline; }
 @media (max-width: 640px) { .ts-banner { padding: 10px 14px; } .ts-banner-cta { display: none; } }
