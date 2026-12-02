@@ -1,13 +1,8 @@
-import { Component, computed, inject, output, signal } from '@angular/core';
+import { Component, computed, inject, OnInit, output, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { ToastService } from '../../shared/toast.service';
-import { TrainingApiService } from '../../training/training-api.service';
+import { MyCall, TrainingApiService } from '../../training/training-api.service';
 import { ACCEPT, fileProblem, formatSize, mimeFor } from '../../training/training-rules';
-
-const today = () => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-};
 
 /** Legge la durata dai metadati del file, senza caricarlo: serve solo a mostrarla, se non riesce pazienza */
 function readDuration(file: File): Promise<number | undefined> {
@@ -27,62 +22,75 @@ function readDuration(file: File): Promise<number | undefined> {
   });
 }
 
-/** Carica l'audio di una chiamata: il file va diretto su Supabase, poi si registra con titolo e nota */
+/**
+ * Carica l'audio di una chiamata. Si sceglie la chiamata dall'elenco delle proprie chiamate recenti nel
+ * portale (così l'audio è legato a quella chiamata, senza titoli scritti a mano), poi il file: va diretto
+ * su Supabase e infine si registra.
+ */
 @Component({
   selector: 'app-upload-card',
   template: `
     <form class="up" (submit)="send($event)">
       <h2>Carica l'audio di una chiamata</h2>
       <p class="hint">
-        Formati: mp3, m4a, wav, ogg, webm, fino a 250 MB. Non lasciare nell'audio dati di carte o
-        IBAN dei clienti.
+        Scegli la chiamata e carica la registrazione completa: la formatrice la ascolta tutta e ti
+        scrive il feedback. Formati: mp3, m4a, wav, ogg, webm, fino a 250 MB. Non lasciare
+        nell'audio dati di carte o IBAN dei clienti.
       </p>
 
+      <fieldset class="calls">
+        <legend>
+          1. Di quale chiamata si tratta? <span class="req" aria-hidden="true">*</span>
+        </legend>
+        @if (loading()) {
+          <p class="hint">Carico le tue chiamate…</p>
+        } @else if (loadError()) {
+          <p class="err" role="alert">
+            Non riesco a caricare le tue chiamate.
+            <button type="button" class="link" (click)="loadCalls()">Riprova</button>
+          </p>
+        } @else if (!calls().length) {
+          <p class="empty">
+            Non risultano chiamate tue negli ultimi 90 giorni. Le chiamate compaiono qui quando sono
+            nel portale e già avvenute.
+          </p>
+        } @else {
+          <div class="list" role="radiogroup" aria-label="Le tue chiamate recenti">
+            @for (c of calls(); track c.leadId) {
+              <button
+                type="button"
+                role="radio"
+                class="call"
+                [class.on]="selected() === c.leadId"
+                [attr.aria-checked]="selected() === c.leadId"
+                [disabled]="busy()"
+                (click)="selected.set(c.leadId)"
+              >
+                <span class="who">{{ c.name }}</span>
+                <span class="when">{{ when(c.callAt) }}</span>
+                @if (c.audioCount > 0) {
+                  <span class="tag">audio già caricato</span>
+                }
+              </button>
+            }
+          </div>
+        }
+      </fieldset>
+
       <label class="drop" [class.has]="file()">
-        <input type="file" [accept]="ACCEPT" (change)="pick($event)" [disabled]="busy()" />
+        <input
+          type="file"
+          [accept]="ACCEPT"
+          (change)="pick($event)"
+          [disabled]="busy()"
+          aria-label="2. File audio della chiamata"
+        />
         @if (file(); as f) {
           <strong>{{ f.name }}</strong
           ><span>{{ size(f.size) }} · tocca per cambiare</span>
         } @else {
-          <strong>Scegli il file audio</strong><span>oppure trascinalo qui</span>
+          <strong>2. Scegli il file audio</strong><span>oppure trascinalo qui</span>
         }
-      </label>
-
-      <div class="two">
-        <label class="lbl"
-          >Titolo <span class="req">*</span>
-          <input
-            class="field"
-            maxlength="150"
-            [value]="title()"
-            (input)="title.set(val($event))"
-            placeholder="Es. Chiamata con Giulia, obiezione prezzo"
-            [disabled]="busy()"
-          />
-        </label>
-        <label class="lbl"
-          >Data della chiamata
-          <input
-            class="field"
-            type="date"
-            [value]="callDate()"
-            [max]="max"
-            (input)="callDate.set(val($event))"
-            [disabled]="busy()"
-          />
-        </label>
-      </div>
-      <label class="lbl"
-        >Cosa vuoi che la formatrice ascolti? (facoltativo)
-        <textarea
-          class="field"
-          rows="2"
-          maxlength="2000"
-          [value]="note()"
-          (input)="note.set(val($event))"
-          [disabled]="busy()"
-          placeholder="Es. Dal minuto 12: come ho gestito il prezzo"
-        ></textarea>
       </label>
 
       @if (error()) {
@@ -115,7 +123,7 @@ function readDuration(file: File): Promise<number | undefined> {
       padding: 16px;
       display: flex;
       flex-direction: column;
-      gap: 10px;
+      gap: 12px;
     }
     h2 {
       margin: 0;
@@ -125,6 +133,86 @@ function readDuration(file: File): Promise<number | undefined> {
       margin: 0;
       font-size: 12.5px;
       color: var(--ink-3);
+      line-height: 1.45;
+    }
+    .empty {
+      margin: 0;
+      font-size: 13px;
+      color: var(--ink-3);
+      padding: 12px;
+      border: 1px dashed var(--border);
+      border-radius: 10px;
+    }
+    .calls {
+      border: 0;
+      padding: 0;
+      margin: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      min-width: 0;
+    }
+    legend {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--ink-2);
+      padding: 0;
+      margin-bottom: 8px;
+    }
+    .req {
+      color: #b42318;
+    }
+    .list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-height: 280px;
+      overflow-y: auto;
+      padding: 2px;
+    }
+    .call {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      text-align: left;
+      width: 100%;
+      padding: 10px 12px;
+      border: 1.5px solid var(--border);
+      border-radius: 10px;
+      background: var(--surface);
+      color: var(--ink);
+      font: inherit;
+      cursor: pointer;
+    }
+    .call:hover {
+      border-color: color-mix(in srgb, var(--accent) 50%, var(--border));
+    }
+    .call.on {
+      border-color: var(--accent);
+      background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 18%, transparent);
+    }
+    .call:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+    .who {
+      font-weight: 700;
+      font-size: 13.5px;
+    }
+    .when {
+      font-size: 12.5px;
+      color: var(--ink-3);
+      margin-left: auto;
+    }
+    .tag {
+      font-size: 10.5px;
+      font-weight: 700;
+      padding: 1px 8px;
+      border-radius: 20px;
+      background: color-mix(in srgb, #d97706 18%, var(--surface));
+      color: var(--ink);
     }
     .drop {
       position: relative;
@@ -154,42 +242,19 @@ function readDuration(file: File): Promise<number | undefined> {
       font-size: 12.5px;
       color: var(--ink-3);
     }
-    .two {
-      display: grid;
-      grid-template-columns: 2fr 1fr;
-      gap: 12px;
-    }
-    @media (max-width: 640px) {
-      .two {
-        grid-template-columns: 1fr;
-      }
-    }
-    .lbl {
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-      font-size: 12.5px;
-      font-weight: 600;
-      color: var(--ink-2);
-    }
-    .req {
-      color: #b42318;
-    }
-    .field {
-      padding: 9px 11px;
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      background: var(--surface);
-      color: var(--ink);
-      font: inherit;
-      font-size: 13.5px;
-      width: 100%;
-      box-sizing: border-box;
-    }
     .err {
       margin: 0;
       color: #b42318;
       font-size: 13px;
+    }
+    .link {
+      background: none;
+      border: 0;
+      padding: 0;
+      font: inherit;
+      color: var(--accent);
+      cursor: pointer;
+      text-decoration: underline;
     }
     .bar {
       height: 8px;
@@ -209,30 +274,57 @@ function readDuration(file: File): Promise<number | undefined> {
     }
   `,
 })
-export class UploadCardComponent {
+export class UploadCardComponent implements OnInit {
   private readonly api = inject(TrainingApiService);
   private readonly toast = inject(ToastService);
 
   readonly uploaded = output<void>();
   readonly ACCEPT = ACCEPT;
-  readonly max = today();
 
+  readonly calls = signal<MyCall[]>([]);
+  readonly loading = signal(true);
+  readonly loadError = signal(false);
+  readonly selected = signal<number | null>(null);
   readonly file = signal<File | null>(null);
-  readonly title = signal('');
-  readonly callDate = signal(today());
-  readonly note = signal('');
   readonly busy = signal(false);
   readonly progress = signal<number | null>(null);
   readonly error = signal<string | null>(null);
-  readonly canSend = computed(
-    () => !!this.file() && this.title().trim().length >= 2 && !this.busy(),
-  );
+  /** servono la chiamata e il file */
+  readonly canSend = computed(() => this.selected() !== null && !!this.file() && !this.busy());
 
-  val(e: Event) {
-    return (e.target as HTMLInputElement | HTMLTextAreaElement).value;
+  ngOnInit() {
+    this.loadCalls();
   }
+
   size(b: number) {
     return formatSize(b);
+  }
+  when(iso: string) {
+    return new Date(iso).toLocaleString('it-IT', {
+      weekday: 'short',
+      day: 'numeric',
+      month: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  }
+
+  loadCalls() {
+    this.loading.set(true);
+    this.loadError.set(false);
+    this.api.myCalls().subscribe({
+      next: (list) => {
+        this.calls.set(list);
+        // se la chiamata scelta non c'è più nell'elenco si toglie la scelta
+        if (this.selected() !== null && !list.some((c) => c.leadId === this.selected()))
+          this.selected.set(null);
+        this.loading.set(false);
+      },
+      error: () => {
+        this.loading.set(false);
+        this.loadError.set(true);
+      },
+    });
   }
 
   pick(e: Event) {
@@ -248,21 +340,13 @@ export class UploadCardComponent {
     }
     this.error.set(null);
     this.file.set(f);
-    // il titolo parte dal nome del file, modificabile
-    if (!this.title().trim())
-      this.title.set(
-        f.name
-          .replace(/\.[^.]+$/, '')
-          .replace(/[-_]+/g, ' ')
-          .trim()
-          .slice(0, 150),
-      );
   }
 
   async send(e: Event) {
     e.preventDefault();
     const f = this.file();
-    if (!f || !this.canSend()) return;
+    const leadId = this.selected();
+    if (!f || leadId === null || !this.canSend()) return;
     this.busy.set(true);
     this.error.set(null);
     try {
@@ -278,18 +362,15 @@ export class UploadCardComponent {
         this.api.createSubmission({
           path: sign.path,
           filename: f.name,
-          title: this.title().trim(),
-          callDate: this.callDate() || undefined,
-          note: this.note().trim() || undefined,
+          leadId,
           durationSeconds: await duration,
         }),
       );
       this.toast.success('Audio caricato: la formatrice è stata avvisata');
       this.file.set(null);
-      this.title.set('');
-      this.note.set('');
-      this.callDate.set(today());
+      this.selected.set(null);
       this.uploaded.emit();
+      this.loadCalls(); // aggiorna "audio già caricato"
     } catch (err) {
       this.error.set(
         (err as { error?: { message?: string } })?.error?.message ??

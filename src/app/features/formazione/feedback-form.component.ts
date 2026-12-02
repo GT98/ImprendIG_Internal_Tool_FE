@@ -27,7 +27,9 @@ const RECORD_TYPES = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/ogg;codecs=o
   selector: 'app-feedback-form',
   template: `
     <form class="fb" (submit)="send($event)">
-      <label class="lbl" [attr.for]="'note-' + submissionId()">Cosa correggere</label>
+      <label class="lbl" [attr.for]="'note-' + submissionId()"
+        >Feedback sulla chiamata e correzioni</label
+      >
       <textarea
         class="field"
         [id]="'note-' + submissionId()"
@@ -35,7 +37,7 @@ const RECORD_TYPES = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/ogg;codecs=o
         maxlength="5000"
         [value]="note()"
         (input)="note.set(val($event))"
-        placeholder="Scrivi i punti da migliorare (facoltativo se registri un audio)"
+        placeholder="Com'è andata la chiamata e cosa correggere (facoltativo se registri un audio)"
       ></textarea>
 
       <div class="audio-row">

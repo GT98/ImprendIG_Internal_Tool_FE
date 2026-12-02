@@ -16,15 +16,17 @@ import { FeedbackFormComponent } from './feedback-form.component';
     <article class="card" [class.new]="hasNew()">
       <header>
         <div>
-          <h3>{{ s().title }}</h3>
+          <h3>Chiamata con {{ s().callName }}</h3>
           <p class="sub">
             @if (mode() === 'manager') {
               <strong>{{ s().sellerName }}</strong> ·
             }
-            @if (s().callDate) {
+            @if (s().callAt) {
+              {{ dateTime(s().callAt!) }} ·
+            } @else if (s().callDate) {
               chiamata del {{ date(s().callDate!) }} ·
             }
-            caricato il {{ dateTime(s().createdAt) }} · {{ size(s().sizeBytes) }}
+            audio caricato il {{ dateTime(s().createdAt) }} · {{ size(s().sizeBytes) }}
             @if (s().durationSeconds) {
               · {{ dur(s().durationSeconds) }}
             }
@@ -34,10 +36,6 @@ import { FeedbackFormComponent } from './feedback-form.component';
           {{ s().feedback.length ? 'Feedback ricevuto' : 'In attesa di feedback' }}
         </span>
       </header>
-
-      @if (s().note) {
-        <p class="note"><strong>Nota della venditrice:</strong> {{ s().note }}</p>
-      }
 
       @if (s().audioUrl) {
         <app-audio-player [src]="s().audioUrl!" [durationSeconds]="s().durationSeconds" />
@@ -277,7 +275,7 @@ export class SubmissionCardComponent implements OnInit {
   remove() {
     if (
       !confirm(
-        `Eliminare l'audio "${this.s().title}"? Il file e i feedback collegati vengono cancellati.`,
+        `Eliminare l'audio della chiamata con ${this.s().callName}? Il file e i feedback collegati vengono cancellati.`,
       )
     )
       return;

@@ -6,6 +6,7 @@ import { TrainingAccessService } from '../../training/training-access.service';
 import {
   TrainingApiService,
   type AccessRow,
+  type MyCall,
   type SubmissionDto,
   type TrainingMe,
 } from '../../training/training-api.service';
@@ -27,13 +28,32 @@ const me = (over: Partial<TrainingMe> = {}): TrainingMe => ({
   ...over,
 });
 
+const CALLS: MyCall[] = [
+  {
+    leadId: 443,
+    name: 'Melissa Dedi',
+    status: 'nuovo',
+    callAt: '2026-11-23T15:00:00Z',
+    audioCount: 0,
+  },
+  {
+    leadId: 433,
+    name: 'Jessica Licata',
+    status: 'nuovo',
+    callAt: '2026-11-19T15:30:00Z',
+    audioCount: 1,
+  },
+];
+
 const sub = (over: Partial<SubmissionDto> = {}): SubmissionDto => ({
   id: 10,
   sellerId: 1,
   sellerName: 'Alice Test',
-  title: 'Chiamata con Giulia',
+  leadId: 443,
+  callName: 'Giulia Rossi',
+  callAt: '2026-12-01T15:00:00Z',
+  title: 'Chiamata con Giulia Rossi',
   callDate: '2026-12-01',
-  note: null,
   filename: 'c.mp3',
   sizeBytes: 5_000_000,
   durationSeconds: 600,
@@ -64,6 +84,7 @@ function mockApi(over: Record<string, unknown> = {}) {
         of({ path: 'seller-1/calls/2026-12/x.mp3', signedUrl: 'https://s.test/up', token: 't' }),
       ),
     uploadTracked: vi.fn().mockResolvedValue(undefined),
+    myCalls: vi.fn().mockReturnValue(of(CALLS)),
     createSubmission: vi.fn().mockReturnValue(of(sub())),
     addFeedback: vi.fn().mockReturnValue(of(sub())),
     deleteSubmission: vi.fn().mockReturnValue(of({ ok: true })),
@@ -175,17 +196,17 @@ describe('Caricamento di un audio', () => {
     c.pick({ target: { files: [f], value: '' } } as unknown as Event);
   }
 
-  it("prepara l'upload, carica il file con l'avanzamento, poi lo registra con titolo e nota", async () => {
+  it("prepara l'upload, carica il file con l'avanzamento, poi lo registra legato alla chiamata scelta", async () => {
     const api = mockApi();
     configure(api);
     const f = TestBed.createComponent(UploadCardComponent);
+    f.detectChanges();
     const c = f.componentInstance;
     let uploaded = 0;
     c.uploaded.subscribe(() => uploaded++);
+    expect(c.calls().map((x) => x.leadId)).toEqual([443, 433]);
+    c.selected.set(443);
     pick(c, file());
-    expect(c.title()).toBe('chiamata'); // il titolo parte dal nome del file
-    c.title.set('Chiamata con Giulia');
-    c.note.set('Dal minuto 12');
     await c.send(new Event('submit'));
     expect(api.sign).toHaveBeenCalledWith({
       kind: 'call',
@@ -199,16 +220,18 @@ describe('Caricamento di un audio', () => {
       'audio/mpeg',
       expect.any(Function),
     );
-    expect(api.createSubmission).toHaveBeenCalledWith(
-      expect.objectContaining({
-        path: 'seller-1/calls/2026-12/x.mp3',
-        title: 'Chiamata con Giulia',
-        note: 'Dal minuto 12',
-      }),
-    );
+    // niente titolo né note: solo il file e la chiamata
+    expect(api.createSubmission).toHaveBeenCalledWith({
+      path: 'seller-1/calls/2026-12/x.mp3',
+      filename: 'chiamata.mp3',
+      leadId: 443,
+      durationSeconds: undefined,
+    });
     expect(uploaded).toBe(1);
     expect(c.file()).toBeNull();
+    expect(c.selected()).toBeNull();
     expect(c.busy()).toBe(false);
+    expect(api.myCalls).toHaveBeenCalledTimes(2); // ricaricato dopo l'invio (aggiorna "audio già caricato")
   });
 
   it('un file sbagliato si rifiuta subito, senza chiamare il server', () => {
@@ -227,6 +250,7 @@ describe('Caricamento di un audio', () => {
     });
     configure(api);
     const c = TestBed.createComponent(UploadCardComponent).componentInstance;
+    c.selected.set(443);
     pick(c, file());
     await c.send(new Event('submit'));
     expect(c.error()).toContain('413');
@@ -234,15 +258,73 @@ describe('Caricamento di un audio', () => {
     expect(c.busy()).toBe(false);
   });
 
-  it('servono file e titolo', () => {
+  it('servono la chiamata e il file', () => {
     configure(mockApi());
-    const c = TestBed.createComponent(UploadCardComponent).componentInstance;
+    const f = TestBed.createComponent(UploadCardComponent);
+    f.detectChanges();
+    const c = f.componentInstance;
     expect(c.canSend()).toBe(false);
     pick(c, file());
-    c.title.set('a');
-    expect(c.canSend()).toBe(false);
-    c.title.set('ab');
+    expect(c.canSend()).toBe(false); // manca la chiamata
+    c.selected.set(443);
     expect(c.canSend()).toBe(true);
+  });
+
+  it("l'elenco mostra le chiamate con il cliente e segna quelle che hanno già un audio", () => {
+    configure(mockApi());
+    const f = TestBed.createComponent(UploadCardComponent);
+    f.detectChanges();
+    const el = f.nativeElement as HTMLElement;
+    const rows = el.querySelectorAll('button[role="radio"]');
+    expect(rows).toHaveLength(2);
+    expect(rows[0].textContent).toContain('Melissa Dedi');
+    expect(rows[0].textContent).not.toContain('audio già caricato');
+    expect(rows[1].textContent).toContain('Jessica Licata');
+    expect(rows[1].textContent).toContain('audio già caricato');
+    // non ci sono più i campi scritti a mano
+    expect(el.querySelector('input[type="text"], input[type="date"], textarea')).toBeNull();
+    (rows[0] as HTMLButtonElement).click();
+    f.detectChanges();
+    expect(f.componentInstance.selected()).toBe(443);
+    expect(rows[0].getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('senza chiamate nel portale lo dice, e non si può inviare', () => {
+    configure(mockApi({ myCalls: vi.fn().mockReturnValue(of([])) }));
+    const f = TestBed.createComponent(UploadCardComponent);
+    f.detectChanges();
+    expect((f.nativeElement as HTMLElement).textContent).toContain('Non risultano chiamate tue');
+    pick(f.componentInstance, file());
+    expect(f.componentInstance.canSend()).toBe(false);
+  });
+
+  it('se non riesce a caricare le chiamate lo dice e permette di riprovare', () => {
+    const myCalls = vi
+      .fn()
+      .mockReturnValueOnce(throwError(() => new Error('rete')))
+      .mockReturnValue(of(CALLS));
+    configure(mockApi({ myCalls }));
+    const f = TestBed.createComponent(UploadCardComponent);
+    f.detectChanges();
+    expect(f.componentInstance.loadError()).toBe(true);
+    expect((f.nativeElement as HTMLElement).textContent).toContain('Riprova');
+    f.componentInstance.loadCalls();
+    f.detectChanges();
+    expect(f.componentInstance.loadError()).toBe(false);
+    expect(f.componentInstance.calls()).toHaveLength(2);
+  });
+
+  it("una chiamata scomparsa dall'elenco dopo un ricaricamento non resta selezionata", () => {
+    const myCalls = vi
+      .fn()
+      .mockReturnValueOnce(of(CALLS))
+      .mockReturnValue(of([CALLS[1]]));
+    configure(mockApi({ myCalls }));
+    const f = TestBed.createComponent(UploadCardComponent);
+    f.detectChanges();
+    f.componentInstance.selected.set(443);
+    f.componentInstance.loadCalls();
+    expect(f.componentInstance.selected()).toBeNull();
   });
 });
 

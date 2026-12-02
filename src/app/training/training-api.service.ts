@@ -33,15 +33,28 @@ export interface SubmissionDto {
   id: number;
   sellerId: number;
   sellerName: string;
+  /** la chiamata del portale a cui è legato l'audio */
+  leadId: number | null;
+  callName: string;
+  callAt: string | null;
   title: string;
   callDate: string | null;
-  note: string | null;
   filename: string;
   sizeBytes: number;
   durationSeconds: number | null;
   audioUrl: string | null;
   createdAt: string;
   feedback: FeedbackDto[];
+}
+
+/** Una chiamata della venditrice tra cui scegliere a quale legare l'audio */
+export interface MyCall {
+  leadId: number;
+  name: string;
+  status: string;
+  callAt: string;
+  /** audio già caricati per questa chiamata */
+  audioCount: number;
 }
 
 export interface AccessRow {
@@ -109,12 +122,15 @@ export class TrainingApiService {
     return this.http.post<SignedUpload>(`${API}/uploads/sign`, body);
   }
 
+  /** Le mie chiamate recenti (ultimi 90 giorni, già avvenute) */
+  myCalls(): Observable<MyCall[]> {
+    return this.http.get<MyCall[]>(`${API}/my-calls`);
+  }
+
   createSubmission(body: {
     path: string;
     filename: string;
-    title: string;
-    callDate?: string;
-    note?: string;
+    leadId: number;
     durationSeconds?: number;
   }) {
     return this.http.post<SubmissionDto>(`${API}/submissions`, body);
