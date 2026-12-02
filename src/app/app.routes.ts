@@ -175,6 +175,13 @@ export const routes: Routes = [
         title: 'Commesse',
       },
       {
+        path: 'formazione',
+        canActivate: [notClientGuard],
+        loadComponent: () =>
+          import('./features/formazione/formazione.component').then(m => m.FormazioneComponent),
+        title: 'Formazione vendita',
+      },
+      {
         path: 'rendicontazioni',
         canActivate: [notClientGuard],
         loadComponent: () =>

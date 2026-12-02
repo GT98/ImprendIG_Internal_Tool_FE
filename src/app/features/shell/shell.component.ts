@@ -16,9 +16,10 @@ import { IconComponent } from '../../shared/icon.component';
 import { AvatarComponent } from '../../shared/avatar.component';
 import { ToastContainerComponent } from '../../shared/toast.component';
 import { TimesheetReminderService } from '../../timesheet/timesheet-reminder.service';
+import { TrainingAccessService } from '../../training/training-access.service';
 import { bannerText } from '../../timesheet/timesheet-due';
 
-interface NavItem  { path: string; label: string; icon: string; adminOnly?: boolean; clientOnly?: boolean; setterOnly?: boolean; hideFromClient?: boolean; exactMatch?: boolean; clientIds?: number[]; employeeOnly?: boolean }
+interface NavItem  { path: string; label: string; icon: string; adminOnly?: boolean; clientOnly?: boolean; setterOnly?: boolean; hideFromClient?: boolean; exactMatch?: boolean; clientIds?: number[]; employeeOnly?: boolean; trainingOnly?: boolean }
 interface NavGroup { id: string; label: string; items: NavItem[]; adminOnly?: boolean; clientOnly?: boolean; hideFromClient?: boolean }
 
 const NAV_GROUPS: NavGroup[] = [
@@ -62,7 +63,10 @@ const NAV_GROUPS: NavGroup[] = [
   },
   {
     id: 'formazione', label: 'Formazione', hideFromClient: true,
-    items: [], // pronto per Tutorial, Guide, ecc.
+    items: [
+      // visibile a chi è abilitato alla formazione (partecipanti, formatrice) e agli admin
+      { path: 'formazione', label: 'Formazione vendita', icon: 'trophy', trainingOnly: true },
+    ],
   },
   {
     id: 'amministrazione', label: 'Amministrazione', adminOnly: true,
@@ -92,6 +96,7 @@ export class ShellComponent {
   readonly auth = inject(AuthService);
   readonly theme = inject(ThemeService);
   readonly reminder = inject(TimesheetReminderService);
+  readonly training = inject(TrainingAccessService);
   /** Banner del timesheet da inviare: sempre visibile finché non viene inviato */
   readonly tsBanner = computed(() => {
     const due = this.reminder.due();
@@ -121,6 +126,7 @@ export class ShellComponent {
           (!i.clientOnly || isClient) &&
           (!i.setterOnly || isSetter) &&
           (!i.employeeOnly || isEmployee) &&
+          (!i.trainingOnly || this.training.me()?.visible === true) &&
           (!i.clientIds || (user?.clientId != null && i.clientIds.includes(Number(user.clientId)))),
         ),
       }))
@@ -176,7 +182,7 @@ export class ShellComponent {
 
   constructor() {
     // a ogni cambio pagina si riverifica (al massimo una volta al minuto)
-    this.router.events.pipe(filter(e => e instanceof NavigationEnd)).subscribe(() => this.reminder.refresh());
+    this.router.events.pipe(filter(e => e instanceof NavigationEnd)).subscribe(() => { this.reminder.refresh(); this.training.refresh(); });
     effect(() => {
       document.documentElement.style.setProperty('--accent', this.state.accent());
     });
