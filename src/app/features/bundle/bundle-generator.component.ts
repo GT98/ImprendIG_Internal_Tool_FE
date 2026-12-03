@@ -1,7 +1,11 @@
 import { Component, computed, inject, signal } from '@angular/core';
+import { rxResource } from '@angular/core/rxjs-interop';
+import { AuthService } from '../../auth/auth.service';
+import { CatalogApiService } from '../../catalog/catalog-api.service';
 import { IconComponent } from '../../shared/icon.component';
 import { ToastService } from '../../shared/toast.service';
 import { eur } from '../../utils';
+import { findCatalogMatch, type PlanOption } from './bundle-catalog';
 import {
   ACADEMIES,
   emptyChoices,
@@ -150,6 +154,47 @@ const REFERENCE: { label: string; academies: number; kind: 'b' | 'ba' | 'up' }[]
               <button type="button" class="copy" (click)="copy(r)">
                 <app-icon name="copy" [size]="15" /> Copia il testo per il cliente
               </button>
+
+              <div class="links">
+                <p class="eyebrow">Link di pagamento</p>
+                @if (catalog.isLoading()) {
+                  <p class="invalid">Carico il catalogo…</p>
+                } @else if (catalog.error()) {
+                  <p class="invalid warn">Non riesco a leggere il catalogo.</p>
+                } @else if (match(); as m) {
+                  <p class="line-sub">{{ m.serviceName }} · {{ m.variantName }}</p>
+                  @for (o of m.options; track o.plan.id) {
+                    <div class="link-row" [class.bad]="!o.matches">
+                      <div class="link-info">
+                        <strong>{{ o.rates === 1 ? 'Unica soluzione' : o.rates + ' rate' }}</strong>
+                        <span class="line-sub">
+                          @if (o.rates > 1 && o.plan.installmentAmount) {
+                            {{ eur(o.plan.installmentAmount) }} × {{ o.rates }} ·
+                          }
+                          Totale {{ o.catalogTotal != null ? eur(o.catalogTotal) : '—' }}
+                        </span>
+                        @if (!o.matches) {
+                          <span class="mismatch">
+                            <app-icon name="alertTriangle" [size]="13" />
+                            Il catalogo ha un totale diverso da quello calcolato ({{
+                              eur(r.total)
+                            }}): verifica prima di usarlo.
+                          </span>
+                        }
+                      </div>
+                      <button type="button" class="copy-link" (click)="copyLink(o)">
+                        <app-icon name="copy" [size]="14" /> Copia link
+                      </button>
+                    </div>
+                  }
+                } @else {
+                  <p class="invalid">
+                    Per questa combinazione non c'è un link nel catalogo (vale per upgrade, mix di
+                    Base e Avanzato o Academy già possedute). Il prezzo qui sopra è quello da
+                    comunicare.
+                  </p>
+                }
+              </div>
             } @else {
               <p class="eyebrow">Prezzo da comunicare</p>
               <p class="invalid" [class.warn]="hasSelection()">
@@ -366,6 +411,55 @@ const REFERENCE: { label: string; academies: number; kind: 'b' | 'ba' | 'up' }[]
       font-weight: 600;
       cursor: pointer;
     }
+    .links {
+      margin-top: 18px;
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .link-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+    .link-row.bad {
+      border-color: #d97706;
+    }
+    .link-info {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+      font-size: 13.5px;
+    }
+    .mismatch {
+      display: inline-flex;
+      gap: 4px;
+      align-items: flex-start;
+      font-size: 12px;
+      color: #b45309;
+    }
+    .copy-link {
+      display: inline-flex;
+      gap: 6px;
+      align-items: center;
+      padding: 6px 10px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--surface);
+      color: var(--ink);
+      font: inherit;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
     .ref {
       margin-top: 22px;
       background: var(--surface);
@@ -413,6 +507,11 @@ const REFERENCE: { label: string; academies: number; kind: 'b' | 'ba' | 'up' }[]
 })
 export class BundleGeneratorComponent {
   private readonly toast = inject(ToastService);
+  private readonly auth = inject(AuthService);
+  private readonly catalogApi = inject(CatalogApiService);
+
+  /** Il catalogo con price_id e link Stripe: è la fonte dei link */
+  readonly catalog = rxResource({ stream: () => this.catalogApi.getCatalog() });
 
   readonly academies = ACADEMIES;
   readonly ownedOptions: { key: Owned; label: string }[] = [
@@ -426,6 +525,9 @@ export class BundleGeneratorComponent {
   readonly payment = signal<Payment>('rate');
 
   readonly q = computed(() => quote(this.choices(), this.payment()));
+  readonly match = computed(() =>
+    findCatalogMatch(this.catalog.value() ?? [], this.q(), this.payment()),
+  );
   readonly hasSelection = computed(() =>
     ACADEMIES.some((a) => {
       const c = this.choices()[a.key];
@@ -486,6 +588,20 @@ export class BundleGeneratorComponent {
 
   reset() {
     this.choices.set(emptyChoices());
+  }
+
+  /** Stesso link del catalogo ("Copia link"): quello del piano, con l'id della venditrice per attribuire la vendita */
+  async copyLink(o: PlanOption) {
+    const base = o.plan.stripePaymentLink;
+    if (!base) return;
+    const sid = this.auth.currentUser()?.sellerId;
+    const url = sid != null ? `${base}?client_reference_id=${sid}` : base;
+    try {
+      await navigator.clipboard.writeText(url);
+      this.toast.success('Link copiato');
+    } catch {
+      this.toast.error('Non riesco a copiare il link');
+    }
   }
 
   async copy(r: Extract<ReturnType<typeof quote>, { valid: true }>) {

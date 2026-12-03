@@ -1,10 +1,44 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { of } from 'rxjs';
+import { AuthService } from '../../auth/auth.service';
+import { CatalogApiService, type CatalogService } from '../../catalog/catalog-api.service';
 import { ToastService } from '../../shared/toast.service';
 import { BundleGeneratorComponent } from './bundle-generator.component';
 
+const plan = (id: number, rates: number, total: number) => ({
+  id,
+  name: rates === 1 ? 'Rata Unica' : `(${rates} Rate)`,
+  basePrice: total,
+  installmentCount: rates,
+  installmentAmount: Math.ceil(total / rates),
+  totalAmount: total,
+  stripePaymentLink: `https://buy.test/${id}`,
+  stripePriceId: `price_${id}`,
+  itaStripePriceId: null,
+  itaStripePaymentLink: null,
+  billingType: rates === 1 ? ('one_time' as const) : ('recurring' as const),
+});
+const CATALOG: CatalogService[] = [
+  {
+    id: 11,
+    name: 'IIG Social Academy + IIG Travel Academy',
+    isActive: true,
+    client: { id: 7, name: 'Bundle' },
+    variants: [{ id: 1, name: 'BASE', pricePlans: [plan(10, 1, 2600), plan(11, 2, 2800)] }],
+  },
+];
+
 function setup() {
   TestBed.configureTestingModule({
-    providers: [{ provide: ToastService, useValue: { success: vi.fn(), error: vi.fn() } }],
+    providers: [
+      { provide: ToastService, useValue: { success: vi.fn(), error: vi.fn() } },
+      {
+        provide: AuthService,
+        useValue: { currentUser: signal({ id: 4, role: 'venditore', sellerId: 9 }) },
+      },
+      { provide: CatalogApiService, useValue: { getCatalog: () => of(CATALOG) } },
+    ],
   });
   const f = TestBed.createComponent(BundleGeneratorComponent);
   f.detectChanges();
@@ -45,6 +79,27 @@ describe('Generatore bundle', () => {
     c.toggleAdvanced('travel');
     f.detectChanges();
     expect(el.querySelector('.result')?.textContent).toContain('1.200');
+  });
+
+  it("per due Academy Base in unica mostra il link del catalogo e lo copia con l'id della venditrice", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.assign(navigator, { clipboard: { writeText } });
+    const { f, c, el } = setup();
+    c.toggleBase('travel');
+    c.toggleBase('social');
+    c.payment.set('unico');
+    f.detectChanges();
+    expect(el.querySelector('.links')?.textContent).toContain('Unica soluzione');
+    await c.copyLink(c.match()!.options[0]);
+    expect(writeText).toHaveBeenCalledWith('https://buy.test/10?client_reference_id=9');
+  });
+
+  it("senza un piano corrispondente dice che il link non c'è", () => {
+    const { f, c, el } = setup();
+    c.setOwned('travel', 'base');
+    c.toggleAdvanced('travel');
+    f.detectChanges();
+    expect(el.querySelector('.links')?.textContent).toContain("non c'è un link nel catalogo");
   });
 
   it('il listino di riferimento coincide con la tabella dei casi base', () => {
