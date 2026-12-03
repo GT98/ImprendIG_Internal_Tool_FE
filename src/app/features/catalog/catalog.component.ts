@@ -217,7 +217,7 @@ function emptyEditState(): EditState {
                     </div>
 
                     <!-- Collegamento al Campus: le vendite di questa variante sbloccano i moduli dei corsi scelti -->
-                    @if (isAdmin() || (variant.campusCourses ?? []).length) {
+                    @if (isAdmin()) {
                       <div class="variant-campus" style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:4px 0 8px;font-size:12px;">
                         <span class="cat-muted cat-muted-sm" style="margin:0;">🎓 Campus:</span>
                         @for (z of campusZones; track z.key) {
