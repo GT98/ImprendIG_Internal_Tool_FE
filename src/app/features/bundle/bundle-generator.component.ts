@@ -19,12 +19,12 @@ import {
 /** Righe del listino di riferimento (stesse della tabella "Prezzi dei casi base" su Notion), calcolate dalle regole */
 const REFERENCE: { label: string; academies: number; kind: 'b' | 'ba' | 'up' }[] = [
   { label: '1 Academy Base', academies: 1, kind: 'b' },
-  { label: '1 Academy Base + Avanzato', academies: 1, kind: 'ba' },
+  { label: '1 Academy Avanzato', academies: 1, kind: 'ba' },
   { label: 'Solo upgrade ad Avanzato (ha già la Base)', academies: 1, kind: 'up' },
   { label: '2 Academy Base', academies: 2, kind: 'b' },
   { label: '3 Academy Base', academies: 3, kind: 'b' },
-  { label: '2 Academy Base + Avanzato', academies: 2, kind: 'ba' },
-  { label: '3 Academy Base + Avanzato', academies: 3, kind: 'ba' },
+  { label: '2 Academy Avanzato', academies: 2, kind: 'ba' },
+  { label: '3 Academy Avanzato', academies: 3, kind: 'ba' },
 ];
 
 @Component({
@@ -517,7 +517,7 @@ export class BundleGeneratorComponent {
   readonly ownedOptions: { key: Owned; label: string }[] = [
     { key: 'none', label: 'Niente' },
     { key: 'base', label: 'Base' },
-    { key: 'advanced', label: 'Base + Avanzato' },
+    { key: 'advanced', label: 'Avanzato' },
   ];
   readonly eur = eur;
 

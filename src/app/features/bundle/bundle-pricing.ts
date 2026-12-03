@@ -106,7 +106,7 @@ export function quote(choices: Choices, payment: Payment): Quote {
     if (c.advanced) {
       list += ADVANCED_LIST;
       if (c.base)
-        discounts.unshift({ label: 'Base + Avanzato insieme', amount: TOGETHER_DISCOUNT });
+        discounts.unshift({ label: 'Avanzato acquistato con la Base', amount: TOGETHER_DISCOUNT });
       if (advancedAfter >= 2)
         discounts.push({
           label: `${advancedAfter} Academy Avanzate: sconto sull'Avanzato`,
@@ -125,7 +125,7 @@ export function quote(choices: Choices, payment: Payment): Quote {
       kind: c.base && c.advanced ? 'base_advanced' : c.base ? 'base' : 'upgrade',
       label:
         c.base && c.advanced
-          ? `${label} Base + Avanzato`
+          ? `${label} Avanzato`
           : c.base
             ? `${label} Base`
             : `${label} upgrade ad Avanzato`,
