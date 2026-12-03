@@ -133,6 +133,15 @@ export const routes: Routes = [
         title: 'Catalogo',
       },
       {
+        path: 'bundle',
+        canActivate: [notClientGuard],
+        loadComponent: () =>
+          import('./features/bundle/bundle-generator.component').then(
+            m => m.BundleGeneratorComponent,
+          ),
+        title: 'Generatore bundle',
+      },
+      {
         path: 'onboarding',
         canActivate: [adminGuard],
         loadComponent: () =>

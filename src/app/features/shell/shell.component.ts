@@ -57,6 +57,7 @@ const NAV_GROUPS: NavGroup[] = [
     id: 'strumenti', label: 'Strumenti', hideFromClient: true,
     items: [
       { path: 'catalogo', label: 'Link pagamento', icon: 'card' },
+      { path: 'bundle', label: 'Generatore bundle', icon: 'grid' },
       // TODO: implementare Task Tracker
       // { path: 'task-tracker', label: 'Task Tracker', icon: 'checkSquare' },
     ],
