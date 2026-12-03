@@ -3,11 +3,11 @@ import { ToastService } from '../../shared/toast.service';
 import { TrainingAccessService } from '../../training/training-access.service';
 import { TrainingApiService, type SubmissionDto } from '../../training/training-api.service';
 import { TrainingAccessComponent } from './accessi.component';
+import { ReviewBoardComponent } from './review-board.component';
 import { SubmissionCardComponent } from './submission-card.component';
 import { UploadCardComponent } from './upload-card.component';
 
 type Tab = 'mine' | 'review' | 'access';
-type Filter = 'pending' | 'answered' | 'all';
 
 /**
  * Formazione vendita. La stessa pagina cambia secondo chi la apre: la partecipante carica i suoi audio e
@@ -15,7 +15,12 @@ type Filter = 'pending' | 'answered' | 'all';
  */
 @Component({
   selector: 'app-formazione',
-  imports: [UploadCardComponent, SubmissionCardComponent, TrainingAccessComponent],
+  imports: [
+    UploadCardComponent,
+    SubmissionCardComponent,
+    ReviewBoardComponent,
+    TrainingAccessComponent,
+  ],
   template: `
     <div class="page">
       <div class="page-head">
@@ -68,42 +73,7 @@ type Filter = 'pending' | 'answered' | 'all';
             }
           }
           @case ('review') {
-            <div class="filters">
-              <label
-                >Mostra
-                <select [value]="filter()" (change)="setFilter($any($event.target).value)">
-                  <option value="pending">Da ascoltare</option>
-                  <option value="answered">Con feedback</option>
-                  <option value="all">Tutti</option>
-                </select>
-              </label>
-              <label
-                >Venditrice
-                <select [value]="sellerId() ?? ''" (change)="setSeller($any($event.target).value)">
-                  <option value="">Tutte</option>
-                  @for (p of people(); track p.id) {
-                    <option [value]="p.id">{{ p.name }}</option>
-                  }
-                </select>
-              </label>
-            </div>
-            @if (loading()) {
-              <p class="muted">Carico…</p>
-            } @else if (!items().length) {
-              <p class="empty">
-                {{
-                  filter() === 'pending' ? 'Nessun audio in attesa di feedback.' : 'Nessun audio.'
-                }}
-              </p>
-            }
-            @for (s of items(); track s.id) {
-              <app-submission-card
-                [s]="s"
-                mode="manager"
-                [isAdmin]="me()!.isAdmin"
-                (changed)="reload()"
-              />
-            }
+            <app-review-board [isAdmin]="me()!.isAdmin" />
           }
           @case ('access') {
             <app-training-access />
@@ -158,30 +128,6 @@ type Filter = 'pending' | 'answered' | 'all';
       padding: 1px 7px;
       border-radius: 20px;
     }
-    .filters {
-      display: flex;
-      gap: 14px;
-      flex-wrap: wrap;
-      margin-bottom: 12px;
-    }
-    .filters label {
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-      font-size: 12px;
-      font-weight: 600;
-      color: var(--ink-2);
-    }
-    .filters select {
-      padding: 8px 10px;
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      background: var(--surface);
-      color: var(--ink);
-      font: inherit;
-      font-size: 13.5px;
-      min-width: 180px;
-    }
     app-upload-card,
     app-submission-card,
     app-training-access {
@@ -202,12 +148,8 @@ export class FormazioneComponent {
 
   readonly me = this.access.me;
   readonly tab = signal<Tab>('mine');
-  readonly filter = signal<Filter>('pending');
-  readonly sellerId = signal<number | null>(null);
   readonly items = signal<SubmissionDto[]>([]);
   readonly loading = signal(false);
-  /** venditrici con audio, per il filtro (si ricava dall'elenco completo) */
-  readonly people = signal<{ id: number; name: string }[]>([]);
   private chosen = false;
 
   readonly tabs = computed(() => {
@@ -233,43 +175,19 @@ export class FormazioneComponent {
 
   select(t: Tab) {
     this.tab.set(t);
-    if (t !== 'access') this.reload();
-  }
-
-  setFilter(v: string) {
-    this.filter.set(v as Filter);
-    this.reload();
-  }
-  setSeller(v: string) {
-    this.sellerId.set(v ? Number(v) : null);
-    this.reload();
+    if (t === 'mine') this.reload();
   }
 
   reload() {
     const t = this.tab();
-    if (t === 'access') return;
+    if (t !== 'mine') return;
     this.loading.set(true);
-    const req =
-      t === 'mine'
-        ? this.api.list()
-        : this.api.list({
-            sellerId: this.sellerId() ?? undefined,
-            status: this.filter() === 'all' ? undefined : (this.filter() as 'pending' | 'answered'),
-          });
-    req.subscribe({
+    this.api.list().subscribe({
       next: (list) => {
         // se nel frattempo si è cambiata scheda, la risposta vecchia non vale
         if (this.tab() !== t) return;
         this.items.set(list);
         this.loading.set(false);
-        if (t === 'review' && !this.sellerId() && this.filter() === 'all') {
-          const seen = new Map(list.map((s) => [s.sellerId, s.sellerName]));
-          this.people.set(
-            [...seen]
-              .map(([id, name]) => ({ id, name }))
-              .sort((a, b) => a.name.localeCompare(b.name)),
-          );
-        }
         this.access.refresh(true);
       },
       error: () => {

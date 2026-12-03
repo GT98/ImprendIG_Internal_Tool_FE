@@ -13,6 +13,7 @@ import {
 import { TrainingAccessComponent } from './accessi.component';
 import { FeedbackFormComponent } from './feedback-form.component';
 import { FormazioneComponent } from './formazione.component';
+import { ReviewBoardComponent } from './review-board.component';
 import { SubmissionCardComponent } from './submission-card.component';
 import { UploadCardComponent } from './upload-card.component';
 
@@ -126,19 +127,15 @@ describe('Formazione: scheda giusta per ogni ruolo', () => {
     );
   });
 
-  it('la formatrice apre gli audio da ascoltare, filtrati per stato', () => {
-    const api = mockApi();
-    configure(api, me({ isTrainer: true, pending: 3 }));
+  it('la formatrice apre la vista a due livelli e carica tutti gli audio una volta sola', () => {
+    const api = mockApi({ list: vi.fn().mockReturnValue(of([sub()])) });
+    configure(api, me({ isTrainer: true, pending: 1 }));
     const f = TestBed.createComponent(FormazioneComponent);
     f.detectChanges();
     expect(f.componentInstance.tabs().map((t) => t.key)).toEqual(['review']);
-    expect(api.list).toHaveBeenCalledWith({ sellerId: undefined, status: 'pending' });
-    f.componentInstance.setFilter('answered');
-    expect(api.list).toHaveBeenLastCalledWith({ sellerId: undefined, status: 'answered' });
-    f.componentInstance.setSeller('7');
-    expect(api.list).toHaveBeenLastCalledWith({ sellerId: 7, status: 'answered' });
-    f.componentInstance.setFilter('all');
-    expect(api.list).toHaveBeenLastCalledWith({ sellerId: 7, status: undefined });
+    expect(api.list).toHaveBeenCalledTimes(1);
+    expect(api.list).toHaveBeenCalledWith();
+    expect((f.nativeElement as HTMLElement).querySelector('app-review-board')).toBeTruthy();
   });
 
   it("l'admin ha tutte le schede, compresa quella degli accessi; chi è partecipante e formatrice ne ha due", () => {
@@ -397,6 +394,103 @@ describe('Feedback della formatrice', () => {
     await c.send(new Event('submit'));
     expect(c.error()).toContain('Scrivi una nota');
     expect(c.note()).toBe('Testo');
+  });
+});
+
+describe('Vista della formatrice: partecipanti e chiamate', () => {
+  const all = [
+    sub({
+      id: 1,
+      sellerId: 1,
+      sellerName: 'Alice',
+      callName: 'Anna',
+      createdAt: '2026-12-01T10:00:00Z',
+      feedback: [fb()],
+    }),
+    sub({
+      id: 2,
+      sellerId: 2,
+      sellerName: 'Bea',
+      callName: 'Bruno',
+      createdAt: '2026-12-02T10:00:00Z',
+    }),
+    sub({
+      id: 3,
+      sellerId: 2,
+      sellerName: 'Bea',
+      callName: 'Carla',
+      createdAt: '2026-12-03T10:00:00Z',
+    }),
+    sub({
+      id: 4,
+      sellerId: 2,
+      sellerName: 'Bea',
+      callName: 'Dario',
+      createdAt: '2026-12-04T10:00:00Z',
+      feedback: [fb({ id: 9 })],
+    }),
+  ];
+
+  function board(isAdmin = false) {
+    const api = mockApi({ list: vi.fn().mockReturnValue(of(all)) });
+    configure(api);
+    const f = TestBed.createComponent(ReviewBoardComponent);
+    f.componentRef.setInput('isAdmin', isAdmin);
+    f.detectChanges();
+    return { f, c: f.componentInstance, api, el: f.nativeElement as HTMLElement };
+  }
+
+  it('le partecipanti con audio da ascoltare stanno in cima, con il numero di chiamate in attesa', () => {
+    const { c, el } = board();
+    expect(c.people().map((p) => [p.name, p.pending, p.total])).toEqual([
+      ['Bea', 2, 3],
+      ['Alice', 0, 1],
+    ]);
+    expect(el.querySelector('.person .count')?.textContent?.trim()).toBe('2');
+  });
+
+  it('si parte dalla prima partecipante e si apre la chiamata più recente senza feedback', () => {
+    const { c, el } = board();
+    expect(c.selectedId()).toBe(2);
+    expect(c.openId()).toBe(3);
+    expect(el.querySelectorAll('.row')).toHaveLength(3);
+    expect(el.querySelectorAll('app-submission-card')).toHaveLength(1);
+  });
+
+  it('le chiamate senza feedback vengono prima; il filtro le restringe', () => {
+    const { c } = board();
+    expect(c.rows().map((s) => s.id)).toEqual([3, 2, 4]);
+    c.setFilter('pending');
+    expect(c.rows().map((s) => s.id)).toEqual([3, 2]);
+    c.setFilter('answered');
+    expect(c.rows().map((s) => s.id)).toEqual([4]);
+  });
+
+  it('cambiare partecipante mostra solo le sue chiamate; si apre una chiamata alla volta', () => {
+    const { c, f, el } = board();
+    c.selectPerson(1);
+    f.detectChanges();
+    expect(c.rows().map((s) => s.id)).toEqual([1]);
+    expect(c.openId()).toBeNull(); // niente in attesa: nulla si apre da solo
+    c.toggle(1);
+    c.toggle(1);
+    expect(c.openId()).toBeNull();
+    c.selectPerson(2);
+    c.toggle(2);
+    expect(c.openId()).toBe(2);
+    f.detectChanges();
+    expect(el.querySelectorAll('app-submission-card')).toHaveLength(1);
+  });
+
+  it("l'eliminazione dell'audio sta nel menu, e solo per l'admin", () => {
+    const a = board(false);
+    expect(a.el.querySelector('.more')).toBeNull();
+    TestBed.resetTestingModule();
+    const b = board(true);
+    expect(b.el.textContent).not.toContain('Elimina questo audio');
+    (b.el.querySelector('.more') as HTMLButtonElement).click();
+    b.f.detectChanges();
+    expect(b.el.textContent).toContain('Elimina questo audio');
   });
 });
 

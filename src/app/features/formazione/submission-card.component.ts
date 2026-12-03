@@ -13,29 +13,31 @@ import { FeedbackFormComponent } from './feedback-form.component';
   selector: 'app-submission-card',
   imports: [AudioPlayerComponent, FeedbackFormComponent],
   template: `
-    <article class="card" [class.new]="hasNew()">
-      <header>
-        <div>
-          <h3>Chiamata con {{ s().callName }}</h3>
-          <p class="sub">
-            @if (mode() === 'manager') {
-              <strong>{{ s().sellerName }}</strong> ·
-            }
-            @if (s().callAt) {
-              {{ dateTime(s().callAt!) }} ·
-            } @else if (s().callDate) {
-              chiamata del {{ date(s().callDate!) }} ·
-            }
-            audio caricato il {{ dateTime(s().createdAt) }} · {{ size(s().sizeBytes) }}
-            @if (s().durationSeconds) {
-              · {{ dur(s().durationSeconds) }}
-            }
-          </p>
-        </div>
-        <span class="pill" [class.ok]="s().feedback.length > 0">
-          {{ s().feedback.length ? 'Feedback ricevuto' : 'In attesa di feedback' }}
-        </span>
-      </header>
+    <article class="card" [class.new]="hasNew()" [class.embedded]="embedded()">
+      @if (!embedded()) {
+        <header>
+          <div>
+            <h3>Chiamata con {{ s().callName }}</h3>
+            <p class="sub">
+              @if (mode() === 'manager') {
+                <strong>{{ s().sellerName }}</strong> ·
+              }
+              @if (s().callAt) {
+                {{ dateTime(s().callAt!) }} ·
+              } @else if (s().callDate) {
+                chiamata del {{ date(s().callDate!) }} ·
+              }
+              audio caricato il {{ dateTime(s().createdAt) }} · {{ size(s().sizeBytes) }}
+              @if (s().durationSeconds) {
+                · {{ dur(s().durationSeconds) }}
+              }
+            </p>
+          </div>
+          <span class="pill" [class.ok]="s().feedback.length > 0">
+            {{ s().feedback.length ? 'Feedback ricevuto' : 'In attesa di feedback' }}
+          </span>
+        </header>
+      }
 
       @if (s().audioUrl) {
         <app-audio-player [src]="s().audioUrl!" [durationSeconds]="s().durationSeconds" />
@@ -84,7 +86,33 @@ import { FeedbackFormComponent } from './feedback-form.component';
         </section>
       }
 
-      @if (canDelete()) {
+      @if (canDelete() && embedded()) {
+        <footer class="menu-wrap">
+          <button
+            type="button"
+            class="more"
+            aria-label="Altre azioni"
+            aria-haspopup="menu"
+            [attr.aria-expanded]="menuOpen()"
+            (click)="menuOpen.set(!menuOpen())"
+          >
+            ⋯
+          </button>
+          @if (menuOpen()) {
+            <div class="menu" role="menu">
+              <button
+                type="button"
+                role="menuitem"
+                class="danger-item"
+                (click)="remove()"
+                [disabled]="busy()"
+              >
+                Elimina questo audio
+              </button>
+            </div>
+          }
+        </footer>
+      } @else if (canDelete()) {
         <footer>
           <button type="button" class="link danger" (click)="remove()" [disabled]="busy()">
             Elimina questo audio
@@ -102,6 +130,48 @@ import { FeedbackFormComponent } from './feedback-form.component';
       display: flex;
       flex-direction: column;
       gap: 10px;
+    }
+    .card.embedded {
+      border: 0;
+      padding: 0;
+      background: none;
+      border-radius: 0;
+    }
+    .menu-wrap {
+      position: relative;
+      justify-content: flex-end;
+    }
+    .more {
+      background: none;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--ink-2);
+      font-size: 16px;
+      line-height: 1;
+      padding: 2px 10px 6px;
+      cursor: pointer;
+    }
+    .menu {
+      position: absolute;
+      right: 0;
+      bottom: 100%;
+      margin-bottom: 4px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
+      padding: 4px;
+      z-index: 5;
+    }
+    .danger-item {
+      background: none;
+      border: 0;
+      color: #b42318;
+      font: inherit;
+      font-size: 13px;
+      padding: 8px 12px;
+      cursor: pointer;
+      white-space: nowrap;
     }
     .card.new {
       border-color: var(--accent);
@@ -229,6 +299,9 @@ export class SubmissionCardComponent implements OnInit {
   readonly s = input.required<SubmissionDto>();
   readonly mode = input.required<'owner' | 'manager'>();
   readonly isAdmin = input(false);
+  /** dentro la riga di una chiamata: senza intestazione né bordo, l'eliminazione sta nel menu "⋯" */
+  readonly embedded = input(false);
+  readonly menuOpen = signal(false);
   /** qualcosa è cambiato (feedback inviato, eliminato, letto): la pagina ricarica */
   readonly changed = output<void>();
   readonly busy = signal(false);
