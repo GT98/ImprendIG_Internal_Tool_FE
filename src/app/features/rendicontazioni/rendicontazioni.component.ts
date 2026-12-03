@@ -108,6 +108,8 @@ export class RendicontazioniComponent {
   /** Conferma: "ok" = tutto corretto, "issue" = c'è un errore da segnalare */
   readonly confirmMode     = signal<'ok' | 'issue'>('ok');
   readonly issueText       = signal('');
+  /** Passo di conferma: l'invio è definitivo, si chiede una seconda volta */
+  readonly askConfirm      = signal(false);
   readonly MIN_ISSUE_CHARS = 10;
 
   /** Si invia solo il mese in corso o quello appena chiuso */
@@ -123,6 +125,16 @@ export class RendicontazioniComponent {
   readonly dueForMonth = computed(() => {
     const d = this.reminder.due();
     return d && d.month === this.month() ? { ...d, ...bannerText(d), by: dayName(d.deadline) } : null;
+  });
+
+  /**
+   * Timesheet da confermare: solo quando il server segnala una scadenza per questo mese, cioè negli
+   * ultimi 7 giorni del mese o per il mese appena chiuso ancora da inviare (anche in ritardo).
+   */
+  readonly awaitingConfirm = computed(() => {
+    const ts = this.myTimesheet();
+    return !this.isAdmin() && this.canSubmitMonth() && !!this.dueForMonth()
+      && !!ts && ts.status !== 'ready' && ts.status !== 'approved';
   });
 
   /** Dopo la conferma gli importi sono cambiati (es. una rata registrata dopo) */
@@ -353,6 +365,7 @@ export class RendicontazioniComponent {
         this.myTimesheet.set(updated);
         this.issueText.set('');
         this.confirmMode.set('ok');
+        this.askConfirm.set(false);
         this.reminder.refresh(true);
         this.toast.success(note ? 'Segnalazione inviata: ti ricontatteremo' : 'Timesheet confermato e inviato');
       },
@@ -360,18 +373,6 @@ export class RendicontazioniComponent {
         this.submitting.set(false);
         this.toast.error((err as { error?: { message?: string } })?.error?.message ?? "Errore durante l'invio");
       },
-    });
-  }
-
-  /** Riapre il timesheet inviato per correggerlo (finché non è approvato) */
-  recallTimesheet() {
-    this.timesheetApi.reopen(this.month()).subscribe({
-      next: updated => {
-        this.myTimesheet.set(updated);
-        this.reminder.refresh(true);
-        this.toast.success('Timesheet riaperto: ricontrolla e invia di nuovo');
-      },
-      error: err => this.toast.error((err as { error?: { message?: string } })?.error?.message ?? 'Errore'),
     });
   }
 

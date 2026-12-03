@@ -72,13 +72,28 @@ function setup(ts: TimesheetDto, due: unknown = null) {
 }
 
 describe('Timesheet: conferma del dipendente', () => {
-  it('bozza del mese in corso: compare il riquadro di conferma e si invia "tutto corretto" senza nota', () => {
-    const { c, el, submit, refresh } = setup(sheet());
-    expect(el.querySelector('.confirm-card')?.textContent).toContain('Conferma il timesheet');
+  it('bozza del mese in corso: promemoria sopra lo stato e conferma nel riquadro dello stato e si invia "tutto corretto" senza nota', () => {
+    const d = new Date();
+    const month = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    const { c, el, submit, refresh } = setup(sheet(), {
+      month,
+      deadline: `${month}-28`,
+      overdue: false,
+      daysLeft: 3,
+      status: 'draft',
+    });
+    expect(el.querySelector('.due-strip')?.textContent).toContain('da confermare');
+    expect(el.querySelector('.ts-status-actions')?.textContent).toContain('Conferma timesheet');
     expect(c.canSend()).toBe(true);
     c.submitTimesheet();
     expect(submit).toHaveBeenCalledWith(c.month(), undefined);
     expect(refresh).toHaveBeenCalledWith(true);
+  });
+
+  it('fuori dalla finestra di fine mese (nessuna scadenza): niente promemoria né pulsanti di conferma', () => {
+    const { el } = setup(sheet());
+    expect(el.querySelector('.due-strip')).toBeNull();
+    expect(el.querySelector('.ts-status-actions')?.textContent).not.toContain('Conferma timesheet');
   });
 
   it('segnalazione: serve una descrizione di almeno 10 caratteri, e viene inviata', () => {
@@ -93,17 +108,15 @@ describe('Timesheet: conferma del dipendente', () => {
     expect(submit).toHaveBeenCalledWith(c.month(), 'manca la rata di Rossi');
   });
 
-  it('inviato: niente riquadro da compilare, si può riaprire', () => {
-    const { c, el, fixture, reopen } = setup(
+  it('inviato: niente CTA e nessuna riapertura', () => {
+    const { el } = setup(
       sheet({ status: 'ready', submittedAt: '2026-12-02T10:00:00Z', confirmedTotal: 100 }),
     );
     expect(el.querySelector('.confirm-card.done')?.textContent).toContain(
       'Hai confermato che è tutto corretto',
     );
-    expect(el.querySelector('.confirm-card:not(.done)')).toBeNull();
-    c.recallTimesheet();
-    expect(reopen).toHaveBeenCalledWith(c.month());
-    fixture.detectChanges();
+    expect(el.querySelector('.ts-status-actions')?.textContent).not.toContain('Conferma timesheet');
+    expect(el.textContent).not.toContain('Riapri');
   });
 
   it('segnalazione già inviata: la nota resta visibile', () => {
@@ -134,7 +147,7 @@ describe('Timesheet: conferma del dipendente', () => {
     c.month.set('2020-01');
     fixture.detectChanges();
     expect(c.canSubmitMonth()).toBe(false);
-    expect(el.querySelector('.confirm-card:not(.done)')).toBeNull();
+    expect(el.querySelector('.ts-status-actions')?.textContent).not.toContain('Conferma timesheet');
   });
 
   it('arrivando dal banner si apre sul mese da inviare, anche se è quello scorso', () => {

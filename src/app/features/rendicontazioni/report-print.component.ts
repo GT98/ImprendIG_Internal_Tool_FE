@@ -176,9 +176,19 @@ function formatMonth(iso: string): string {
   styles: [`
     :host { display: block; }
 
+    /* colori del documento: seguono il tema; in stampa tornano chiari (vedi @media print) */
     .print-page {
+      --rp-page: var(--bg);
+      --rp-card: var(--surface);
+      --rp-soft: var(--surface-2);
+      --rp-line: var(--border);
+      --rp-line2: var(--border-2);
+      --rp-ink: var(--ink);
+      --rp-ink2: var(--ink-2);
+      --rp-ink3: var(--ink-3);
+      --rp-muted: var(--ink-3);
       font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-      background: #f3f4f6;
+      background: var(--rp-page);
       min-height: 100vh;
       padding: 24px;
     }
@@ -208,14 +218,14 @@ function formatMonth(iso: string): string {
     }
     .btn-pdf:hover { background: #4338ca; }
 
-    .loading-msg, .error-msg { font-size: 14px; color: #6b7280; }
+    .loading-msg, .error-msg { font-size: 14px; color: var(--rp-ink3); }
     .error-msg { color: #dc2626; }
 
     /* ── Busta paga card ─── */
     .busta-paga {
       max-width: 800px;
       margin: 0 auto;
-      background: white;
+      background: var(--rp-card);
       border-radius: 16px;
       box-shadow: 0 4px 24px rgba(0,0,0,.12);
       padding: 40px 48px;
@@ -228,19 +238,19 @@ function formatMonth(iso: string): string {
       justify-content: space-between;
       margin-bottom: 32px;
       padding-bottom: 24px;
-      border-bottom: 2px solid #e5e7eb;
+      border-bottom: 2px solid var(--rp-line);
     }
 
     .company-name {
       font-size: 22px;
       font-weight: 800;
-      color: #111827;
+      color: var(--rp-ink);
       letter-spacing: -.02em;
     }
 
     .company-sub {
       font-size: 12px;
-      color: #6b7280;
+      color: var(--rp-ink3);
       margin-top: 2px;
       text-transform: uppercase;
       letter-spacing: .06em;
@@ -262,7 +272,7 @@ function formatMonth(iso: string): string {
       gap: 16px;
       margin-bottom: 32px;
       padding: 20px;
-      background: #f9fafb;
+      background: var(--rp-soft);
       border-radius: 12px;
     }
 
@@ -280,8 +290,8 @@ function formatMonth(iso: string): string {
       flex-shrink: 0;
     }
 
-    .emp-name { font-size: 20px; font-weight: 700; color: #111827; }
-    .emp-meta { font-size: 13px; color: #6b7280; margin-top: 4px; }
+    .emp-name { font-size: 20px; font-weight: 700; color: var(--rp-ink); }
+    .emp-meta { font-size: 13px; color: var(--rp-ink3); margin-top: 4px; }
 
     /* ── Sections ─── */
     .bp-section { margin-bottom: 28px; }
@@ -291,7 +301,7 @@ function formatMonth(iso: string): string {
       font-weight: 700;
       text-transform: uppercase;
       letter-spacing: .08em;
-      color: #9ca3af;
+      color: var(--rp-muted);
       margin-bottom: 10px;
     }
 
@@ -305,40 +315,40 @@ function formatMonth(iso: string): string {
     .bp-table th {
       text-align: left;
       padding: 7px 10px;
-      background: #f9fafb;
+      background: var(--rp-soft);
       font-size: 11px;
       font-weight: 600;
       text-transform: uppercase;
-      color: #9ca3af;
+      color: var(--rp-muted);
       letter-spacing: .04em;
-      border-top: 1px solid #f3f4f6;
-      border-bottom: 1px solid #f3f4f6;
+      border-top: 1px solid var(--rp-line2);
+      border-bottom: 1px solid var(--rp-line2);
     }
 
     .bp-table td {
       padding: 9px 10px;
-      border-bottom: 1px solid #f9fafb;
-      color: #374151;
+      border-bottom: 1px solid var(--rp-line2);
+      color: var(--rp-ink2);
       vertical-align: middle;
     }
 
     .bp-table tbody tr:last-child td { border-bottom: none; }
-    .bp-table .muted { color: #9ca3af; }
+    .bp-table .muted { color: var(--rp-muted); }
     .bp-table .text-right { text-align: right; }
 
     .bp-table tfoot td {
       padding: 10px 10px 2px;
-      border-top: 1px solid #e5e7eb;
+      border-top: 1px solid var(--rp-line);
     }
 
-    .subtotal-row { font-weight: 600; color: #111827; }
+    .subtotal-row { font-weight: 600; color: var(--rp-ink); }
     .subtotal-row .text-right { color: #4f46e5; }
 
     /* ── Summary ─── */
     .bp-summary {
-      background: #f9fafb;
+      background: var(--rp-soft);
       border-radius: 12px;
-      border: 1px solid #e5e7eb;
+      border: 1px solid var(--rp-line);
       padding: 20px 24px;
       display: flex;
       flex-direction: column;
@@ -350,20 +360,20 @@ function formatMonth(iso: string): string {
       display: flex;
       justify-content: space-between;
       font-size: 14px;
-      color: #374151;
+      color: var(--rp-ink2);
     }
 
-    .gross-line { font-weight: 600; color: #111827; }
+    .gross-line { font-weight: 600; color: var(--rp-ink); }
     .balance-line { font-size: 13px; }
     .balance-line.neg { color: #dc2626; }
     .balance-line.pos { color: #16a34a; }
 
-    .summary-divider { height: 1px; background: #d1d5db; margin: 4px 0; }
+    .summary-divider { height: 1px; background: var(--rp-line); margin: 4px 0; }
 
-    .net-line { font-size: 16px; font-weight: 700; color: #111827; }
+    .net-line { font-size: 16px; font-weight: 700; color: var(--rp-ink); }
     .net-amount { font-size: 24px; font-weight: 800; color: #4f46e5; }
 
-    .summary-note { font-size: 12px; color: #6b7280; margin-top: 2px; }
+    .summary-note { font-size: 12px; color: var(--rp-ink3); margin-top: 2px; }
     .neg { color: #dc2626; }
     .pos { color: #16a34a; }
 
@@ -371,9 +381,9 @@ function formatMonth(iso: string): string {
     .bp-footer {
       margin-top: 40px;
       padding-top: 16px;
-      border-top: 1px solid #f3f4f6;
+      border-top: 1px solid var(--rp-line2);
       font-size: 11px;
-      color: #9ca3af;
+      color: var(--rp-muted);
       text-align: center;
       letter-spacing: .02em;
     }
@@ -388,6 +398,15 @@ function formatMonth(iso: string): string {
       .no-print { display: none !important; }
 
       .print-page {
+        --rp-page: white;
+        --rp-card: white;
+        --rp-soft: #f9fafb;
+        --rp-line: #e5e7eb;
+        --rp-line2: #f3f4f6;
+        --rp-ink: #111827;
+        --rp-ink2: #374151;
+        --rp-ink3: #6b7280;
+        --rp-muted: #9ca3af;
         background: white;
         padding: 0;
         min-height: auto;
