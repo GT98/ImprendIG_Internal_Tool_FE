@@ -1,4 +1,4 @@
-import { Component, computed, inject, output, signal } from '@angular/core';
+import { Component, computed, inject, linkedSignal, output, signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { PROSPECT_STATUS, ProspectStatus, ShiftApiService } from '../../shift/shift-api.service';
 import { SetterApiService } from '../../setter/setter-api.service';
@@ -7,10 +7,15 @@ import { ProspectCardComponent } from './prospect-card.component';
 
 const PERIODS = [
   { days: 1, label: 'Oggi' },
-  { days: 7, label: 'Ultimi 7 giorni' },
-  { days: 30, label: 'Ultimi 30 giorni' },
+  { days: 7, label: '7 giorni' },
+  { days: 30, label: '30 giorni' },
   { days: 0, label: 'Tutto' },
 ];
+
+/** Intervallo (date di Roma) degli ultimi `days` giorni; 0 = nessun limite */
+function presetRange(days: number): { from: string; to: string } {
+  return days ? { from: addDays(romeDate(new Date()), 1 - days), to: '' } : { from: '', to: '' };
+}
 
 // Tutti i lead ADS in tabella, come su Notion: filtri e dettaglio al clic
 @Component({
@@ -20,11 +25,24 @@ const PERIODS = [
   template: `
     <div class="filters">
       <input type="search" placeholder="Nome, email o telefono…" aria-label="Cerca lead" [value]="text()" (input)="text.set($any($event.target).value)" />
-      <select aria-label="Periodo" (change)="days.set(+$any($event.target).value)">
-        @for (p of periods; track p.days) {
-          <option [value]="p.days" [selected]="days() === p.days">{{ p.label }}</option>
+      <div class="range-bar" role="group" aria-label="Filtro periodo">
+        <div class="segmented">
+          @for (p of periods; track p.days) {
+            <button type="button" class="seg-btn" [class.active]="activePreset() === p.days" [attr.aria-pressed]="activePreset() === p.days" (click)="setPreset(p.days)">{{ p.label }}</button>
+          }
+        </div>
+        <label class="range-field" [class.active]="!!draftFrom()">
+          <span>Dal</span>
+          <input type="date" [value]="draftFrom()" [max]="draftTo() || null" (change)="setDraft('from', $any($event.target).value)" />
+        </label>
+        <label class="range-field" [class.active]="!!draftTo()">
+          <span>Al</span>
+          <input type="date" [value]="draftTo()" [min]="draftFrom() || null" (change)="setDraft('to', $any($event.target).value)" />
+        </label>
+        @if (draftIncomplete()) {
+          <span class="range-hint" role="status">Seleziona anche la data {{ draftFrom() ? 'di fine' : 'di inizio' }}</span>
         }
-      </select>
+      </div>
       <select aria-label="Stato" (change)="status.set($any($event.target).value)">
         <option value="">Tutti gli stati</option>
         @for (s of statuses; track s.key) {
@@ -105,7 +123,19 @@ export class ProspectTableComponent {
   readonly statuses = Object.entries(PROSPECT_STATUS).map(([key, v]) => ({ key: key as ProspectStatus, label: v.label }));
 
   readonly text = signal('');
-  readonly days = signal(7);
+  /** Intervallo applicato (YYYY-MM-DD, giorno del turno): guida la ricerca */
+  readonly dateFrom = signal(presetRange(7).from);
+  readonly dateTo = signal('');
+  /** Valori nei campi data: seguono l'intervallo applicato quando cambia da preset */
+  readonly draftFrom = linkedSignal(() => this.dateFrom());
+  readonly draftTo = linkedSignal(() => this.dateTo());
+  readonly draftIncomplete = computed(() => !!this.draftTo() && !this.draftFrom());
+  readonly activePreset = computed<number | null>(() =>
+    this.periods.find(p => {
+      const r = presetRange(p.days);
+      return r.from === this.dateFrom() && r.to === this.dateTo();
+    })?.days ?? null,
+  );
   readonly status = signal('');
   readonly setterId = signal(0);
   readonly slot = signal(0);
@@ -118,13 +148,31 @@ export class ProspectTableComponent {
     params: () => ({
       text: this.text().trim() || undefined,
       status: this.status() || undefined,
-      from: this.days() ? addDays(romeDate(new Date()), 1 - this.days()) : undefined,
+      from: this.dateFrom() || undefined,
+      to: this.dateTo() || undefined,
       setterId: this.setterId() || undefined,
       slot: this.slot() || undefined,
     }),
     stream: ({ params }) => this.api.search(params),
   });
   readonly list = computed(() => this.rows.value() ?? []);
+
+  setPreset(days: number): void {
+    const r = presetRange(days);
+    this.dateFrom.set(r.from);
+    this.dateTo.set(r.to);
+  }
+
+  /** Applica l'intervallo appena le date sono coerenti; "Al" senza "Dal" aspetta */
+  setDraft(field: 'from' | 'to', value: string): void {
+    (field === 'from' ? this.draftFrom : this.draftTo).set(value);
+    const from = this.draftFrom();
+    const to = this.draftTo();
+    if (to && !from) return;
+    if (from && to && from > to) return;
+    this.dateFrom.set(from);
+    this.dateTo.set(to);
+  }
 
   toggle(id: number): void {
     this.openId.update(cur => (cur === id ? null : id));
