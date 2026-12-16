@@ -849,6 +849,7 @@ export class CatalogComponent {
     { key: 'ugc', label: 'UGC' },
     { key: 'travel', label: 'Travel' },
     { key: 'social', label: 'Social' },
+    { key: 'challenge', label: 'Challenge' },
   ];
   readonly savingCampus = signal<number | null>(null);
 
