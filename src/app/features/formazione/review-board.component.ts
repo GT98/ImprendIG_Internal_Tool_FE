@@ -94,6 +94,9 @@ interface Person {
               >
                 <span class="row-title">
                   <strong>{{ s.callName }}</strong>
+                  @if (s.isExercise) {
+                    <span class="tag-ex">esercizio</span>
+                  }
                   <span class="meta">
                     {{ callWhen(s) }}
                     @if (s.durationSeconds) {
@@ -188,6 +191,14 @@ interface Person {
     .meta {
       font-size: 12px;
       color: var(--ink-3);
+    }
+    .tag-ex {
+      font-size: 10.5px;
+      font-weight: 700;
+      padding: 1px 8px;
+      border-radius: 20px;
+      background: color-mix(in srgb, var(--accent) 14%, var(--surface));
+      color: var(--ink);
     }
     .count {
       background: var(--accent);
@@ -413,7 +424,8 @@ export class ReviewBoardComponent implements OnInit {
         hour: '2-digit',
         minute: '2-digit',
       });
-    return s.callDate ? `chiamata del ${this.dayMonth(s.callDate + 'T00:00:00')}` : '';
+    if (s.callDate) return `chiamata del ${this.dayMonth(s.callDate + 'T00:00:00')}`;
+    return s.isExercise ? `caricato il ${this.dayMonth(s.createdAt)}` : '';
   }
   dur(s: number | null) {
     return formatDuration(s);

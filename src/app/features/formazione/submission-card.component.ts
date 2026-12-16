@@ -17,7 +17,13 @@ import { FeedbackFormComponent } from './feedback-form.component';
       @if (!embedded()) {
         <header>
           <div>
-            <h3>Chiamata con {{ s().callName }}</h3>
+            <h3>
+              @if (s().isExercise) {
+                Esercizio: {{ s().title }}
+              } @else {
+                Chiamata con {{ s().callName }}
+              }
+            </h3>
             <p class="sub">
               @if (mode() === 'manager') {
                 <strong>{{ s().sellerName }}</strong> ·
@@ -348,7 +354,7 @@ export class SubmissionCardComponent implements OnInit {
   remove() {
     if (
       !confirm(
-        `Eliminare l'audio della chiamata con ${this.s().callName}? Il file e i feedback collegati vengono cancellati.`,
+        `Eliminare l'audio ${this.s().isExercise ? `dell'esercizio «${this.s().title}»` : `della chiamata con ${this.s().callName}`}? Il file e i feedback collegati vengono cancellati.`,
       )
     )
       return;

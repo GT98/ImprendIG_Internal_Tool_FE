@@ -23,59 +23,102 @@ function readDuration(file: File): Promise<number | undefined> {
 }
 
 /**
- * Carica l'audio di una chiamata. Si sceglie la chiamata dall'elenco delle proprie chiamate recenti nel
- * portale (così l'audio è legato a quella chiamata, senza titoli scritti a mano), poi il file: va diretto
- * su Supabase e infine si registra.
+ * Carica un audio per la formatrice. Di norma si sceglie la chiamata dall'elenco delle proprie chiamate
+ * recenti nel portale (così l'audio è legato a quella chiamata, senza titoli scritti a mano); per un
+ * esercizio della formazione, che non è una chiamata vera, si scrive invece di che esercizio si tratta.
+ * Poi il file: va diretto su Supabase e infine si registra.
  */
 @Component({
   selector: 'app-upload-card',
   template: `
     <form class="up" (submit)="send($event)">
-      <h2>Carica l'audio di una chiamata</h2>
+      <h2>Carica un audio per la formatrice</h2>
       <p class="hint">
-        Scegli la chiamata e carica la registrazione completa: la formatrice la ascolta tutta e ti
-        scrive il feedback. Formati: mp3, m4a, wav, ogg, webm, fino a 250 MB. Non lasciare
-        nell'audio dati di carte o IBAN dei clienti.
+        Scegli la chiamata, oppure indica che è un esercizio, e carica la registrazione completa: la
+        formatrice la ascolta tutta e ti scrive il feedback. Formati: mp3, m4a, wav, ogg, webm, fino
+        a 250 MB. Non lasciare nell'audio dati di carte o IBAN dei clienti.
       </p>
 
-      <fieldset class="calls">
-        <legend>
-          1. Di quale chiamata si tratta? <span class="req" aria-hidden="true">*</span>
-        </legend>
-        @if (loading()) {
-          <p class="hint">Carico le tue chiamate…</p>
-        } @else if (loadError()) {
-          <p class="err" role="alert">
-            Non riesco a caricare le tue chiamate.
-            <button type="button" class="link" (click)="loadCalls()">Riprova</button>
-          </p>
-        } @else if (!calls().length) {
-          <p class="empty">
-            Non risultano chiamate tue negli ultimi 90 giorni. Le chiamate compaiono qui quando sono
-            nel portale e già avvenute.
-          </p>
-        } @else {
-          <div class="list" role="radiogroup" aria-label="Le tue chiamate recenti">
-            @for (c of calls(); track c.leadId) {
-              <button
-                type="button"
-                role="radio"
-                class="call"
-                [class.on]="selected() === c.leadId"
-                [attr.aria-checked]="selected() === c.leadId"
-                [disabled]="busy()"
-                (click)="selected.set(c.leadId)"
-              >
-                <span class="who">{{ c.name }}</span>
-                <span class="when">{{ when(c.callAt) }}</span>
-                @if (c.audioCount > 0) {
-                  <span class="tag">audio già caricato</span>
-                }
-              </button>
-            }
-          </div>
-        }
-      </fieldset>
+      <div class="kind" role="radiogroup" aria-label="Che tipo di audio è">
+        <button
+          type="button"
+          role="radio"
+          class="kind-btn"
+          [class.on]="kind() === 'call'"
+          [attr.aria-checked]="kind() === 'call'"
+          [disabled]="busy()"
+          (click)="kind.set('call')"
+        >
+          Chiamata del portale
+        </button>
+        <button
+          type="button"
+          role="radio"
+          class="kind-btn"
+          [class.on]="kind() === 'exercise'"
+          [attr.aria-checked]="kind() === 'exercise'"
+          [disabled]="busy()"
+          (click)="kind.set('exercise')"
+        >
+          Esercizio della formazione
+        </button>
+      </div>
+
+      @if (kind() === 'exercise') {
+        <label class="title-field">
+          <span class="legend-like"
+            >1. Di che esercizio si tratta? <span class="req" aria-hidden="true">*</span></span
+          >
+          <input
+            type="text"
+            maxlength="120"
+            placeholder="Es. Gestione obiezione sul prezzo"
+            [value]="title()"
+            (input)="title.set($any($event.target).value)"
+            [disabled]="busy()"
+            aria-required="true"
+          />
+        </label>
+      } @else {
+        <fieldset class="calls">
+          <legend>
+            1. Di quale chiamata si tratta? <span class="req" aria-hidden="true">*</span>
+          </legend>
+          @if (loading()) {
+            <p class="hint">Carico le tue chiamate…</p>
+          } @else if (loadError()) {
+            <p class="err" role="alert">
+              Non riesco a caricare le tue chiamate.
+              <button type="button" class="link" (click)="loadCalls()">Riprova</button>
+            </p>
+          } @else if (!calls().length) {
+            <p class="empty">
+              Non risultano chiamate tue negli ultimi 90 giorni. Le chiamate compaiono qui quando
+              sono nel portale e già avvenute.
+            </p>
+          } @else {
+            <div class="list" role="radiogroup" aria-label="Le tue chiamate recenti">
+              @for (c of calls(); track c.leadId) {
+                <button
+                  type="button"
+                  role="radio"
+                  class="call"
+                  [class.on]="selected() === c.leadId"
+                  [attr.aria-checked]="selected() === c.leadId"
+                  [disabled]="busy()"
+                  (click)="selected.set(c.leadId)"
+                >
+                  <span class="who">{{ c.name }}</span>
+                  <span class="when">{{ when(c.callAt) }}</span>
+                  @if (c.audioCount > 0) {
+                    <span class="tag">audio già caricato</span>
+                  }
+                </button>
+              }
+            </div>
+          }
+        </fieldset>
+      }
 
       <label class="drop" [class.has]="file()">
         <input
@@ -83,7 +126,7 @@ function readDuration(file: File): Promise<number | undefined> {
           [accept]="ACCEPT"
           (change)="pick($event)"
           [disabled]="busy()"
-          aria-label="2. File audio della chiamata"
+          aria-label="2. File audio"
         />
         @if (file(); as f) {
           <strong>{{ f.name }}</strong
@@ -142,6 +185,48 @@ function readDuration(file: File): Promise<number | undefined> {
       padding: 12px;
       border: 1px dashed var(--border);
       border-radius: 10px;
+    }
+    .kind {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .kind-btn {
+      padding: 8px 14px;
+      border: 1.5px solid var(--border);
+      border-radius: 20px;
+      background: var(--surface);
+      color: var(--ink);
+      font: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .kind-btn.on {
+      border-color: var(--accent);
+      background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+    }
+    .kind-btn:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+    .title-field {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .legend-like {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--ink-2);
+    }
+    .title-field input {
+      padding: 10px 12px;
+      border: 1.5px solid var(--border);
+      border-radius: 10px;
+      background: var(--surface);
+      color: var(--ink);
+      font: inherit;
     }
     .calls {
       border: 0;
@@ -285,12 +370,20 @@ export class UploadCardComponent implements OnInit {
   readonly loading = signal(true);
   readonly loadError = signal(false);
   readonly selected = signal<number | null>(null);
+  /** una chiamata del portale oppure un esercizio della formazione (senza chiamata) */
+  readonly kind = signal<'call' | 'exercise'>('call');
+  readonly title = signal('');
   readonly file = signal<File | null>(null);
   readonly busy = signal(false);
   readonly progress = signal<number | null>(null);
   readonly error = signal<string | null>(null);
-  /** servono la chiamata e il file */
-  readonly canSend = computed(() => this.selected() !== null && !!this.file() && !this.busy());
+  /** servono il file e, a seconda del tipo, la chiamata oppure il titolo dell'esercizio */
+  readonly canSend = computed(
+    () =>
+      !!this.file() &&
+      !this.busy() &&
+      (this.kind() === 'call' ? this.selected() !== null : this.title().trim().length >= 3),
+  );
 
   ngOnInit() {
     this.loadCalls();
@@ -345,8 +438,10 @@ export class UploadCardComponent implements OnInit {
   async send(e: Event) {
     e.preventDefault();
     const f = this.file();
-    const leadId = this.selected();
-    if (!f || leadId === null || !this.canSend()) return;
+    if (!f || !this.canSend()) return;
+    // chiamata scelta, oppure titolo dell'esercizio: mai tutti e due
+    const link =
+      this.kind() === 'call' ? { leadId: this.selected()! } : { title: this.title().trim() };
     this.busy.set(true);
     this.error.set(null);
     try {
@@ -362,13 +457,14 @@ export class UploadCardComponent implements OnInit {
         this.api.createSubmission({
           path: sign.path,
           filename: f.name,
-          leadId,
+          ...link,
           durationSeconds: await duration,
         }),
       );
       this.toast.success('Audio caricato: la formatrice è stata avvisata');
       this.file.set(null);
       this.selected.set(null);
+      this.title.set('');
       this.uploaded.emit();
       this.loadCalls(); // aggiorna "audio già caricato"
     } catch (err) {

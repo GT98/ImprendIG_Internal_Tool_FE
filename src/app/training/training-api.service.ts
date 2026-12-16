@@ -35,6 +35,8 @@ export interface SubmissionDto {
   sellerName: string;
   /** la chiamata del portale a cui è legato l'audio */
   leadId: number | null;
+  /** esercizio caricato senza una chiamata del portale: lo descrive il titolo */
+  isExercise: boolean;
   callName: string;
   callAt: string | null;
   title: string;
@@ -130,7 +132,9 @@ export class TrainingApiService {
   createSubmission(body: {
     path: string;
     filename: string;
-    leadId: number;
+    /** la chiamata del portale; senza, l'audio è un esercizio e serve il titolo */
+    leadId?: number;
+    title?: string;
     durationSeconds?: number;
   }) {
     return this.http.post<SubmissionDto>(`${API}/submissions`, body);

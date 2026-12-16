@@ -51,6 +51,7 @@ const sub = (over: Partial<SubmissionDto> = {}): SubmissionDto => ({
   sellerId: 1,
   sellerName: 'Alice Test',
   leadId: 443,
+  isExercise: false,
   callName: 'Giulia Rossi',
   callAt: '2026-12-01T15:00:00Z',
   title: 'Chiamata con Giulia Rossi',
@@ -255,6 +256,44 @@ describe('Caricamento di un audio', () => {
     expect(c.busy()).toBe(false);
   });
 
+  it('un esercizio si carica senza chiamata: serve il titolo e non parte nessun leadId', async () => {
+    const api = mockApi();
+    configure(api);
+    const f = TestBed.createComponent(UploadCardComponent);
+    f.detectChanges();
+    const c = f.componentInstance;
+    c.kind.set('exercise');
+    pick(c, file());
+    expect(c.canSend()).toBe(false); // manca il titolo
+    c.title.set('ab');
+    expect(c.canSend()).toBe(false); // troppo corto
+    c.title.set('  Gestione obiezione prezzo ');
+    expect(c.canSend()).toBe(true);
+    await c.send(new Event('submit'));
+    expect(api.createSubmission).toHaveBeenCalledWith({
+      path: 'seller-1/calls/2026-12/x.mp3',
+      filename: 'chiamata.mp3',
+      title: 'Gestione obiezione prezzo',
+      durationSeconds: undefined,
+    });
+    expect(c.title()).toBe('');
+  });
+
+  it("con una chiamata scelta il titolo dell'esercizio non viene mandato", async () => {
+    const api = mockApi();
+    configure(api);
+    const f = TestBed.createComponent(UploadCardComponent);
+    f.detectChanges();
+    const c = f.componentInstance;
+    c.title.set('Resto qui da prima');
+    c.selected.set(443);
+    pick(c, file());
+    await c.send(new Event('submit'));
+    const body = api.createSubmission.mock.calls[0][0];
+    expect(body.leadId).toBe(443);
+    expect('title' in body).toBe(false);
+  });
+
   it('servono la chiamata e il file', () => {
     configure(mockApi());
     const f = TestBed.createComponent(UploadCardComponent);
@@ -272,7 +311,7 @@ describe('Caricamento di un audio', () => {
     const f = TestBed.createComponent(UploadCardComponent);
     f.detectChanges();
     const el = f.nativeElement as HTMLElement;
-    const rows = el.querySelectorAll('button[role="radio"]');
+    const rows = el.querySelectorAll('.list button[role="radio"]');
     expect(rows).toHaveLength(2);
     expect(rows[0].textContent).toContain('Melissa Dedi');
     expect(rows[0].textContent).not.toContain('audio già caricato');
